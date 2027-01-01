@@ -52,7 +52,7 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
   }
 
   private void preInitializing() {
-    enableGamePads = armController.areGameControlelrsEnabled();
+    enableGamePads = armController.areGameControllersEnabled();
     setGameControllerTab();
   }
 

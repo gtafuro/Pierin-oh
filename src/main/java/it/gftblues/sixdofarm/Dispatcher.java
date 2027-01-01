@@ -25,9 +25,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -36,15 +38,16 @@ import java.util.logging.Logger;
 
 /**
  * Dispatcher lies between the arm controller and the hardware.
- * 
- * <p>Every command sent to the robotic arm is tagged with a unique ID and
- * dispatched asynchronously by a dedicated worker thread so callers (including
- * the Swing EDT) are never blocked by inter-command pacing delays.</p>
- * 
- * <p>When the arm acknowledges completion via {@code ACK [<id>]}, the
- * dispatcher verifies FIFO ordering and logs any skipped/unacknowledged
- * commands.</p>
- * 
+ *
+ * <p>Features:</p>
+ * <ul>
+ *   <li>Asynchronous background worker thread (never blocks callers / Swing EDT)</li>
+ *   <li>Stop-and-wait flow control driven by {@code ACK [<id>]} from Arduino (with timeout)</li>
+ *   <li>Latest-wins coalescing via {@link #addLiveCommand(String, String)} for continuous inputs
+ *       (gamepad, face tracking) so stale targets never pile up</li>
+ *   <li>Priority {@link #sendEmergencyStop()} that flushes queued commands and halts motion</li>
+ * </ul>
+ *
  * @author Gabriele Tafuro
  * @since 1.0
  */
@@ -70,19 +73,28 @@ public class Dispatcher implements SerialCommunicatorListener {
   private static final AtomicLong NEXT_ID_COUNTER = new AtomicLong(1L);
 
   private final SixDOFArmController armController;
-  private volatile int timeBetweenCommands;
+  private volatile int timeBetweenCommands = SixDOFArmConfiguration.DEFAULT_TIME_BETWEEN_COMMANDS;
+  private volatile int ackTimeoutMs = SixDOFArmConfiguration.DEFAULT_ACK_TIMEOUT_MS;
+  private volatile boolean ackFlowControl = true;
   private volatile SerialCommunicator comm;
   private volatile boolean simulation = false;
 
   /**
-   * Outgoing commands queued for asynchronous serial transmission.
+   * Reliable FIFO commands and latest-wins live slots, guarded by {@code queueLock}.
    */
-  private final BlockingQueue<ArmCommand> sendQueue = new LinkedBlockingQueue<>();
+  private final Object queueLock = new Object();
+  private final Deque<ArmCommand> reliableQueue = new ArrayDeque<>();
+  private final Map<String, ArmCommand> liveSlots = new LinkedHashMap<>();
 
   /**
-   * FIFO queue of commands sent and awaiting {@code ACK [id]} from the arm.
+   * FIFO queue of commands sent/queued and awaiting {@code ACK [id]} from the arm.
    */
   private final Deque<ArmCommand> pendingAckQueue = new ArrayDeque<>();
+
+  /**
+   * Latches for stop-and-wait ACK synchronization keyed by command ID.
+   */
+  private final Map<String, CountDownLatch> inFlightLatches = new ConcurrentHashMap<>();
 
   private final AtomicBoolean running = new AtomicBoolean(true);
   private final Thread workerThread;
@@ -103,10 +115,6 @@ public class Dispatcher implements SerialCommunicatorListener {
    */
   private int ack = 1;
 
-  /**
-   * Constructor.
-   * @param armController The arm controller (may be {@code null} in standalone tests).
-   */
   public Dispatcher(SixDOFArmController armController) {
     this.armController = armController;
     this.comm = null;
@@ -118,15 +126,33 @@ public class Dispatcher implements SerialCommunicatorListener {
   private void dispatchLoop() {
     while (running.get() && !Thread.currentThread().isInterrupted()) {
       try {
-        ArmCommand ac = sendQueue.take();
+        ArmCommand ac = takeNextCommand();
+        if (ac == null) {
+          continue;
+        }
         SerialCommunicator currentComm = this.comm;
         if (!simulation && currentComm != null && currentComm.isConnected()) {
-          int delayMs = this.timeBetweenCommands;
-          if (delayMs > 0) {
-            TimeUnit.MILLISECONDS.sleep(delayMs);
+          if (ackFlowControl) {
+            CountDownLatch latch = new CountDownLatch(1);
+            inFlightLatches.put(ac.getId(), latch);
+            currentComm.writeToPort(ac.getMessage() + LF);
+            logController(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
+            try {
+              boolean acked = latch.await(ackTimeoutMs, TimeUnit.MILLISECONDS);
+              if (!acked) {
+                LOGGER.log(Level.WARNING, "Timed out waiting for ACK [{0}]", ac.getId());
+              }
+            } finally {
+              inFlightLatches.remove(ac.getId());
+            }
+          } else {
+            int delayMs = this.timeBetweenCommands;
+            if (delayMs > 0) {
+              TimeUnit.MILLISECONDS.sleep(delayMs);
+            }
+            currentComm.writeToPort(ac.getMessage() + LF);
+            logController(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
           }
-          currentComm.writeToPort(ac.getMessage() + LF);
-          logController(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
         } else {
           String label = armController != null
                   ? armController.getExistingLabel(SYS_SIMULATING_COMMAND)
@@ -142,12 +168,47 @@ public class Dispatcher implements SerialCommunicatorListener {
     }
   }
 
+  private ArmCommand takeNextCommand() throws InterruptedException {
+    synchronized (queueLock) {
+      while (running.get() && reliableQueue.isEmpty() && liveSlots.isEmpty()) {
+        queueLock.wait();
+      }
+      if (!running.get()) {
+        return null;
+      }
+      if (!reliableQueue.isEmpty()) {
+        return reliableQueue.pollFirst();
+      }
+      Iterator<Map.Entry<String, ArmCommand>> it = liveSlots.entrySet().iterator();
+      if (it.hasNext()) {
+        ArmCommand ac = it.next().getValue();
+        it.remove();
+        synchronized (pendingAckQueue) {
+          pendingAckQueue.addLast(ac);
+        }
+        return ac;
+      }
+      return null;
+    }
+  }
+
   /**
    * Stops the background dispatch worker thread cleanly.
    */
   public void shutdown() {
     running.set(false);
+    releaseAllInFlightLatches();
+    synchronized (queueLock) {
+      queueLock.notifyAll();
+    }
     workerThread.interrupt();
+  }
+
+  private void releaseAllInFlightLatches() {
+    for (CountDownLatch latch : inFlightLatches.values()) {
+      latch.countDown();
+    }
+    inFlightLatches.clear();
   }
 
   public SerialCommunicator getComm() {
@@ -181,29 +242,99 @@ public class Dispatcher implements SerialCommunicatorListener {
     this.timeBetweenCommands = Math.max(0, timeBetweenCommands);
   }
 
-  /**
-   * Returns the number of commands currently awaiting acknowledgement.
-   * @return The count of unacknowledged commands.
-   */
+  public int getAckTimeoutMs() {
+    return ackTimeoutMs;
+  }
+
+  public void setAckTimeoutMs(int ackTimeoutMs) {
+    this.ackTimeoutMs = Math.max(100, ackTimeoutMs);
+  }
+
+  public boolean isAckFlowControl() {
+    return ackFlowControl;
+  }
+
+  public void setAckFlowControl(boolean ackFlowControl) {
+    this.ackFlowControl = ackFlowControl;
+  }
+
   public int getPendingCount() {
     synchronized (pendingAckQueue) {
       return pendingAckQueue.size();
     }
   }
 
+  public int getLiveSlotCount() {
+    synchronized (queueLock) {
+      return liveSlots.size();
+    }
+  }
+
+  private static String nextId() {
+    return String.format("%d%d", System.currentTimeMillis(), NEXT_ID_COUNTER.getAndIncrement());
+  }
+
   /**
-   * Adds a new command to be sent to the robotic arm asynchronously.
-   * @param command The command to be sent.
-   * @return The newly generated unique ID for the command.
+   * Queues a reliable ordered command to be sent to the robotic arm.
+   * @param command The command payload (without ID).
+   * @return The generated unique command ID.
    */
   public String addCommand(String command) {
-    long millis = System.currentTimeMillis();
-    String id = String.format("%d%d", millis, NEXT_ID_COUNTER.getAndIncrement());
+    String id = nextId();
     ArmCommand ac = new ArmCommand(command, id);
     synchronized (pendingAckQueue) {
       pendingAckQueue.addLast(ac);
     }
-    sendQueue.offer(ac);
+    synchronized (queueLock) {
+      reliableQueue.addLast(ac);
+      queueLock.notifyAll();
+    }
+    return id;
+  }
+
+  /**
+   * Enqueues a live continuous-control command using latest-wins coalescing
+   * per {@code channelKey} (e.g. {@code "SH"}, {@code "SV"}, {@code "CS"}).
+   * If a previous live command for the same channel has not yet been sent, it
+   * is replaced rather than piling up stale latency.
+   *
+   * @param channelKey Logical axis or channel identifier.
+   * @param command The command payload (without ID).
+   * @return The generated unique command ID.
+   */
+  public String addLiveCommand(String channelKey, String command) {
+    String id = nextId();
+    ArmCommand ac = new ArmCommand(command, id);
+    synchronized (queueLock) {
+      liveSlots.put(channelKey, ac);
+      queueLock.notifyAll();
+    }
+    return id;
+  }
+
+  /**
+   * Flushes all queued commands and immediately sends an emergency {@code STOP}
+   * command directly to the arm.
+   *
+   * @return The command ID of the {@code STOP} command.
+   */
+  public String sendEmergencyStop() {
+    synchronized (queueLock) {
+      reliableQueue.clear();
+      liveSlots.clear();
+    }
+    synchronized (pendingAckQueue) {
+      pendingAckQueue.clear();
+    }
+    releaseAllInFlightLatches();
+
+    String id = nextId();
+    ArmCommand stopCmd = new ArmCommand("STOP", id);
+    SerialCommunicator currentComm = this.comm;
+    if (!simulation && currentComm != null && currentComm.isConnected()) {
+      currentComm.writeToPort(stopCmd.getMessage() + LF);
+      logController(Level.WARNING, LOG_COMMAND_SENT, stopCmd.getMessage());
+    }
     return id;
   }
 
@@ -227,10 +358,6 @@ public class Dispatcher implements SerialCommunicatorListener {
     }
   }
 
-  /**
-   * Processes incoming serial chunks one character at a time looking for
-   * {@code ACK [<digits>]}. Must be called while holding {@code inFlowLock}.
-   */
   private void processIncomingFlow() {
     for (; pos < inFlow.length(); pos++) {
       char curr = inFlow.charAt(pos);
@@ -287,11 +414,12 @@ public class Dispatcher implements SerialCommunicatorListener {
     pos = 0;
   }
 
-  /**
-   * Removes the acknowledged ID (and any skipped earlier commands) from the FIFO queue.
-   * @param id The acknowledged command ID.
-   */
   private void removeId(String id) {
+    CountDownLatch latch = inFlightLatches.remove(id);
+    if (latch != null) {
+      latch.countDown();
+    }
+
     ArmCommand matched = null;
     List<ArmCommand> skipped = new ArrayList<>();
 
@@ -309,6 +437,10 @@ public class Dispatcher implements SerialCommunicatorListener {
       if (matched != null) {
         for (ArmCommand s : skipped) {
           pendingAckQueue.remove(s);
+          CountDownLatch skippedLatch = inFlightLatches.remove(s.getId());
+          if (skippedLatch != null) {
+            skippedLatch.countDown();
+          }
         }
         pendingAckQueue.remove(matched);
       }

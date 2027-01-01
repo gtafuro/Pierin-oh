@@ -94,4 +94,21 @@ public class DispatcherTest {
   public void testNotifyErrorDoesNotThrow() {
     assertDoesNotThrow(() -> dispatcher.notifyError("ERROR_NOT_YET_CONNECTED"));
   }
+
+  @Test
+  public void testEmergencyStopFlushesPendingQueue() {
+    dispatcher.addCommand("SH10");
+    dispatcher.addCommand("SV20");
+    assertEquals(2, dispatcher.getPendingCount());
+
+    dispatcher.sendEmergencyStop();
+    assertEquals(0, dispatcher.getPendingCount());
+  }
+
+  @Test
+  public void testLiveCoalescingDoesNotThrowAndAcceptsLatestTarget() {
+    String id1 = dispatcher.addLiveCommand("SH", "SH10");
+    String id2 = dispatcher.addLiveCommand("SH", "SH25");
+    assertNotEquals(id1, id2);
+  }
 }

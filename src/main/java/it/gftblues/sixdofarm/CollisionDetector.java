@@ -20,116 +20,98 @@ package it.gftblues.sixdofarm;
  */
 
 /**
- * <p>The {@code CollisionDetector} tests whether moving the robotic arm from
- * one position to another would cause a collision of the arm joints or clamp
- * tip with the base column or the plane on which the arm lies.</p>
- * 
- * <p>The {@code CollisionDetector} does not allow the wrist or clamp tip to go
- * at or below the plane where the robotic arm lies.</p>
- * 
+ * Forward-kinematics collision detector for the 6-DOF robotic arm.
+ *
+ * <p>Evaluates safety across the entire interpolated angular sweep from a
+ * start pose to a target pose, checking:</p>
+ * <ul>
+ *   <li>Support-plane (floor) clearance with configurable {@code floorMargin}</li>
+ *   <li>Base-column cylinder clearance with configurable {@code baseRadius}</li>
+ *   <li>Clamp-segment intersection with the base column or shoulder link (self-collision)</li>
+ * </ul>
+ *
  * @author Gabriele Tafuro
  * @since 1.0
  */
 public class CollisionDetector {
 
-  /**
-   * The height of the base (meters).
-   */
+  private static final double SWEEP_STEP_DEGREES = 5.0d;
+  private static final double EPS = 1e-9d;
+
   private double baseHeight = 0.135d;
-
-  /**
-   * The length of the shoulder link (meters).
-   */
   private double shoulderLength = 0.105d;
-
-  /**
-   * The length of the elbow link (meters).
-   */
   private double elbowLength = 0.100d;
-
-  /**
-   * The length of the clamp link (meters).
-   */
   private double clampLength = 0.155d;
 
   /**
-   * Default constructor.
+   * Minimum vertical clearance above the support plane (meters).
    */
+  private double floorMargin = 0.005d;
+
+  /**
+   * Half-width / radius of the base column cylinder (meters).
+   */
+  private double baseRadius = 0.035d;
+
   public CollisionDetector() {
   }
 
-  /**
-   * Returns the height of the base.
-   * @return The height of the base.
-   */
   public double getBaseHeight() {
     return baseHeight;
   }
 
-  /**
-   * Sets the height of the base.
-   * @param baseHeight The height of the base.
-   */
   public void setBaseHeight(double baseHeight) {
     this.baseHeight = baseHeight;
   }
 
-  /**
-   * Returns the length of the shoulder.
-   * @return The length of the shoulder.
-   */
   public double getShoulderLength() {
     return shoulderLength;
   }
 
-  /**
-   * Sets the length of the shoulder.
-   * @param shoulderLength The length of the shoulder.
-   */
   public void setShoulderLength(double shoulderLength) {
     this.shoulderLength = shoulderLength;
   }
 
-  /**
-   * Returns the length of the elbow.
-   * @return The length of the elbow.
-   */
   public double getElbowLength() {
     return elbowLength;
   }
 
-  /**
-   * Sets the length of the elbow.
-   * @param elbowLength The length of the elbow.
-   */
   public void setElbowLength(double elbowLength) {
     this.elbowLength = elbowLength;
   }
 
-  /**
-   * Returns the length of the clamp.
-   * @return The length of the clamp.
-   */
   public double getClampLength() {
     return clampLength;
   }
 
-  /**
-   * Sets the length of the clamp.
-   * @param clampLength The length of the clamp.
-   */
   public void setClampLength(double clampLength) {
     this.clampLength = clampLength;
   }
 
+  public double getFloorMargin() {
+    return floorMargin;
+  }
+
+  public void setFloorMargin(double floorMargin) {
+    this.floorMargin = Math.max(0.0d, floorMargin);
+  }
+
+  public double getBaseRadius() {
+    return baseRadius;
+  }
+
+  public void setBaseRadius(double baseRadius) {
+    this.baseRadius = Math.max(0.0d, baseRadius);
+  }
+
   /**
    * Calculates the horizontal distance of the clamp's tip from the arm centre.
-   * @param shDeg Shoulder vertical angle in degrees.
-   * @param elDeg Elbow vertical angle in degrees.
-   * @param wrDeg Wrist vertical angle in degrees.
-   * @return The horizontal distance from the centre of the arm.
    */
   public double horizontalDistance(int shDeg, int elDeg, int wrDeg) {
+    return horizontalDistance((double) shDeg, (double) elDeg, (double) wrDeg);
+  }
+
+  public double horizontalDistance(double shDeg, double elDeg, double wrDeg) {
     double shSin = Math.sin(Math.toRadians(shDeg));
     double elSin = Math.sin(Math.toRadians(shDeg + elDeg));
     double wrSin = Math.sin(Math.toRadians(shDeg + elDeg + wrDeg));
@@ -141,11 +123,12 @@ public class CollisionDetector {
 
   /**
    * Calculates the vertical height of the wrist joint above the support plane.
-   * @param shDeg Shoulder vertical angle in degrees.
-   * @param elDeg Elbow vertical angle in degrees.
-   * @return The vertical height of the wrist joint.
    */
   public double wristVerticalDistance(int shDeg, int elDeg) {
+    return wristVerticalDistance((double) shDeg, (double) elDeg);
+  }
+
+  public double wristVerticalDistance(double shDeg, double elDeg) {
     double shCos = Math.cos(Math.toRadians(shDeg));
     double elCos = Math.cos(Math.toRadians(shDeg + elDeg));
 
@@ -156,26 +139,76 @@ public class CollisionDetector {
 
   /**
    * Calculates the vertical distance of the clamp's tip from the support plane.
-   * @param shDeg Shoulder vertical angle in degrees.
-   * @param elDeg Elbow vertical angle in degrees.
-   * @param wrDeg Wrist vertical angle in degrees.
-   * @return The vertical distance of the clamp's tip from the support plane.
    */
   public double verticalDistance(int shDeg, int elDeg, int wrDeg) {
+    return verticalDistance((double) shDeg, (double) elDeg, (double) wrDeg);
+  }
+
+  public double verticalDistance(double shDeg, double elDeg, double wrDeg) {
     double wrCos = Math.cos(Math.toRadians(shDeg + elDeg + wrDeg));
     return wristVerticalDistance(shDeg, elDeg) + clampLength * wrCos;
   }
 
   /**
-   * Simulates moving the robotic arm from one pose to another and forecasts a
-   * possible collision with the support plane or the base column.
-   * @param shFrom Current shoulder vertical angle.
-   * @param elFrom Current elbow vertical angle.
-   * @param wrFrom Current wrist vertical angle.
-   * @param shTo Target shoulder vertical angle.
-   * @param elTo Target elbow vertical angle.
-   * @param wrTo Target wrist vertical angle.
-   * @return {@code true} if a collision is forecasted, {@code false} otherwise.
+   * Checks whether a single static pose collides with the floor, the base
+   * column, or the shoulder link.
+   */
+  public boolean poseCollides(double shDeg, double elDeg, double wrDeg) {
+    double shRad = Math.toRadians(shDeg);
+    double elRad = Math.toRadians(shDeg + elDeg);
+    double wrRad = Math.toRadians(shDeg + elDeg + wrDeg);
+
+    double shR = 0.0d;
+    double shZ = baseHeight;
+
+    double elR = shoulderLength * Math.sin(shRad);
+    double elZ = baseHeight + shoulderLength * Math.cos(shRad);
+
+    double wrR = elR + elbowLength * Math.sin(elRad);
+    double wrZ = elZ + elbowLength * Math.cos(elRad);
+
+    double tipR = wrR + clampLength * Math.sin(wrRad);
+    double tipZ = wrZ + clampLength * Math.cos(wrRad);
+
+    // 1. Floor clearance for wrist and clamp tip
+    if (wrZ <= floorMargin || tipZ <= floorMargin) {
+      return true;
+    }
+
+    // 2. Base-column cylinder clearance (below shoulder pivot height)
+    if (tipZ < baseHeight && Math.abs(tipR) < baseRadius) {
+      return true;
+    }
+    if (wrZ < baseHeight && Math.abs(wrR) < baseRadius) {
+      return true;
+    }
+
+    // 3. Clamp segment cutting through the base column (r = 0, z in [0, baseHeight])
+    if (segmentsIntersect(wrR, wrZ, tipR, tipZ, 0.0d, 0.0d, 0.0d, baseHeight - EPS)) {
+      return true;
+    }
+
+    // 4. Self-collision: clamp segment (wrist -> tip) intersecting shoulder link (shoulder -> elbow)
+    if (segmentsIntersect(wrR, wrZ, tipR, tipZ, shR, shZ, elR, elZ)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Convenience overload operating on {@link ArmPose} instances.
+   */
+  public boolean collision(ArmPose from, ArmPose to) {
+    return collision(
+            from.getShoulderVertical(), from.getElbowVertical(), from.getWristVertical(),
+            to.getShoulderVertical(), to.getElbowVertical(), to.getWristVertical()
+    );
+  }
+
+  /**
+   * Simulates moving the robotic arm along the interpolated trajectory from one
+   * pose to another and forecasts any collision along the sweep.
    */
   public boolean collision(
           int shFrom,
@@ -185,17 +218,70 @@ public class CollisionDetector {
           int elTo,
           int wrTo
   ) {
-    double wristVer = wristVerticalDistance(shTo, elTo);
-    double ver = verticalDistance(shTo, elTo, wrTo);
-    if (wristVer > 0.0d && ver > 0.0d) {
-      double hor = horizontalDistance(shTo, elTo, wrTo);
-      double prevHor = horizontalDistance(shFrom, elFrom, wrFrom);
-      if (ver >= baseHeight
-              || (hor >= 0.0d && prevHor >= 0.0d)
-              || (hor < 0.0d && prevHor < 0.0d)) {
-        return false;
+    int maxDelta = Math.max(
+            Math.abs(shTo - shFrom),
+            Math.max(Math.abs(elTo - elFrom), Math.abs(wrTo - wrFrom))
+    );
+    int steps = Math.max(1, (int) Math.ceil(maxDelta / SWEEP_STEP_DEGREES));
+
+    double prevHor = horizontalDistance(shFrom, elFrom, wrFrom);
+    for (int i = 1; i <= steps; i++) {
+      double t = (double) i / (double) steps;
+      double sh = shFrom + (shTo - shFrom) * t;
+      double el = elFrom + (elTo - elFrom) * t;
+      double wr = wrFrom + (wrTo - wrFrom) * t;
+
+      if (poseCollides(sh, el, wr)) {
+        return true;
       }
+
+      double hor = horizontalDistance(sh, el, wr);
+      double ver = verticalDistance(sh, el, wr);
+      if (ver < baseHeight && ((prevHor < 0.0d && hor > 0.0d) || (prevHor > 0.0d && hor < 0.0d))) {
+        return true;
+      }
+      prevHor = hor;
     }
-    return true;
+    return false;
+  }
+
+  /**
+   * 2D segment-segment intersection test (inclusive of endpoints).
+   */
+  static boolean segmentsIntersect(
+          double ax, double ay, double bx, double by,
+          double cx, double cy, double dx, double dy
+  ) {
+    double o1 = orientation(ax, ay, bx, by, cx, cy);
+    double o2 = orientation(ax, ay, bx, by, dx, dy);
+    double o3 = orientation(cx, cy, dx, dy, ax, ay);
+    double o4 = orientation(cx, cy, dx, dy, bx, by);
+
+    if ((o1 > EPS && o2 < -EPS || o1 < -EPS && o2 > EPS)
+            && (o3 > EPS && o4 < -EPS || o3 < -EPS && o4 > EPS)) {
+      return true;
+    }
+    if (Math.abs(o1) <= EPS && onSegment(ax, ay, cx, cy, bx, by)) {
+      return true;
+    }
+    if (Math.abs(o2) <= EPS && onSegment(ax, ay, dx, dy, bx, by)) {
+      return true;
+    }
+    if (Math.abs(o3) <= EPS && onSegment(cx, cy, ax, ay, dx, dy)) {
+      return true;
+    }
+    if (Math.abs(o4) <= EPS && onSegment(cx, cy, bx, by, dx, dy)) {
+      return true;
+    }
+    return false;
+  }
+
+  private static double orientation(double px, double py, double qx, double qy, double rx, double ry) {
+    return (qy - py) * (rx - qx) - (qx - px) * (ry - qy);
+  }
+
+  private static boolean onSegment(double px, double py, double qx, double qy, double rx, double ry) {
+    return qx <= Math.max(px, rx) + EPS && qx >= Math.min(px, rx) - EPS
+            && qy <= Math.max(py, ry) + EPS && qy >= Math.min(py, ry) - EPS;
   }
 }

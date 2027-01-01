@@ -19,10 +19,18 @@ package it.gftblues.sixdofarm;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.joints.Clamp;
+import it.gftblues.sixdofarm.joints.Elbow;
+import it.gftblues.sixdofarm.joints.Shoulder;
+import it.gftblues.sixdofarm.joints.Wrist;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Properties;
 
 /**
- * Data configuration for the robotic arm handling.
+ * Data configuration for the robotic arm handling, including geometry,
+ * servo torque specs (in kg·cm), per-joint calibration, and last known pose.
  *
  * @author Gabriele Tafuro
  * @since 1.0
@@ -34,10 +42,14 @@ public class SixDOFArmConfiguration {
   public static final double EARTH_GRAVITY = 9.807d;
 
   /**
-   * Default minimum time (ms) that has to pass between two commands.
-   * 110ms is the registered minimum speed that allows fluid work.
+   * Default minimum time (ms) between commands when ACK flow-control is inactive.
    */
   public static final int DEFAULT_TIME_BETWEEN_COMMANDS = 600;
+
+  /**
+   * Default ACK timeout in milliseconds for stop-and-wait flow control.
+   */
+  public static final int DEFAULT_ACK_TIMEOUT_MS = 3000;
 
   private double gravity = EARTH_GRAVITY;
   private String opencvClassifierPathname = "lbpcascade_frontalface.xml";
@@ -45,21 +57,39 @@ public class SixDOFArmConfiguration {
   private double shoulderLength = 0.105d;
   private double elbowLength = 0.100d;
   private double clampLength = 0.155d;
+  private double floorMargin = 0.005d;
+  private double baseRadius = 0.035d;
 
-  private double mathShoulderMass = 7.28d;
+  // Torque values are servo datasheet stall torques in kg·cm (25 kg·cm shoulder, 9.4 kg·cm MG996R).
+  private double mathShoulderMass = 0.71d;
   private double mathShoulderLength = 0.35d;
   private double mathShoulderTorque = 25.0d;
 
-  private double mathElbowMass = 3.83d;
+  private double mathElbowMass = 0.38d;
   private double mathElbowLength = 0.25d;
   private double mathElbowTorque = 9.40d;
 
-  private double mathWristMass = 7.98d;
+  private double mathWristMass = 0.78d;
   private double mathWristLength = 0.12d;
   private double mathWristTorque = 9.40d;
 
   private int timeBetweenCommands = DEFAULT_TIME_BETWEEN_COMMANDS;
+  private int ackTimeoutMs = DEFAULT_ACK_TIMEOUT_MS;
   private String logFilePathname = null;
+
+  private ArmPose lastKnownPose = ArmPose.PARK;
+  private final Map<String, JointCalibration> calibrations = createDefaultCalibrations();
+
+  private static Map<String, JointCalibration> createDefaultCalibrations() {
+    Map<String, JointCalibration> map = new LinkedHashMap<>();
+    map.put(Shoulder.ACTION_SH, new JointCalibration(true, 0, -90, 90));
+    map.put(Shoulder.ACTION_SV, new JointCalibration(true, 0, -90, 90));
+    map.put(Elbow.ACTION_EV, new JointCalibration(false, 0, -90, 90));
+    map.put(Wrist.ACTION_WR, new JointCalibration(false, 0, -90, 90));
+    map.put(Wrist.ACTION_WV, new JointCalibration(false, 0, -90, 90));
+    map.put(Clamp.ACTION_CS, new JointCalibration(false, 0, Clamp.MIN, Clamp.MAX));
+    return map;
+  }
 
   /**
    * Default constructor.
@@ -79,6 +109,8 @@ public class SixDOFArmConfiguration {
     shoulderLength = rhs.shoulderLength;
     elbowLength = rhs.elbowLength;
     clampLength = rhs.clampLength;
+    floorMargin = rhs.floorMargin;
+    baseRadius = rhs.baseRadius;
 
     mathShoulderMass = rhs.mathShoulderMass;
     mathShoulderLength = rhs.mathShoulderLength;
@@ -93,7 +125,12 @@ public class SixDOFArmConfiguration {
     mathWristTorque = rhs.mathWristTorque;
 
     timeBetweenCommands = rhs.timeBetweenCommands;
+    ackTimeoutMs = rhs.ackTimeoutMs;
     logFilePathname = rhs.logFilePathname;
+    lastKnownPose = rhs.lastKnownPose;
+
+    calibrations.clear();
+    calibrations.putAll(rhs.calibrations);
   }
 
   /**
@@ -110,6 +147,8 @@ public class SixDOFArmConfiguration {
     props.setProperty("shoulderLength", Double.toString(shoulderLength));
     props.setProperty("elbowLength", Double.toString(elbowLength));
     props.setProperty("clampLength", Double.toString(clampLength));
+    props.setProperty("floorMargin", Double.toString(floorMargin));
+    props.setProperty("baseRadius", Double.toString(baseRadius));
 
     props.setProperty("mathShoulderMass", Double.toString(mathShoulderMass));
     props.setProperty("mathShoulderLength", Double.toString(mathShoulderLength));
@@ -124,9 +163,29 @@ public class SixDOFArmConfiguration {
     props.setProperty("mathWristTorque", Double.toString(mathWristTorque));
 
     props.setProperty("timeBetweenCommands", Integer.toString(timeBetweenCommands));
+    props.setProperty("ackTimeoutMs", Integer.toString(ackTimeoutMs));
     if (logFilePathname != null) {
       props.setProperty("logFilePathname", logFilePathname);
     }
+
+    if (lastKnownPose != null) {
+      props.setProperty("lastPose.SH", Integer.toString(lastKnownPose.getShoulderHorizontal()));
+      props.setProperty("lastPose.SV", Integer.toString(lastKnownPose.getShoulderVertical()));
+      props.setProperty("lastPose.EV", Integer.toString(lastKnownPose.getElbowVertical()));
+      props.setProperty("lastPose.WR", Integer.toString(lastKnownPose.getWristRotation()));
+      props.setProperty("lastPose.WV", Integer.toString(lastKnownPose.getWristVertical()));
+      props.setProperty("lastPose.CS", Integer.toString(lastKnownPose.getClamp()));
+    }
+
+    for (Map.Entry<String, JointCalibration> entry : calibrations.entrySet()) {
+      String prefix = "calibration." + entry.getKey() + ".";
+      JointCalibration cal = entry.getValue();
+      props.setProperty(prefix + "inverted", Boolean.toString(cal.isInverted()));
+      props.setProperty(prefix + "offsetDeg", Integer.toString(cal.getOffsetDeg()));
+      props.setProperty(prefix + "minDeg", Integer.toString(cal.getMinDeg()));
+      props.setProperty(prefix + "maxDeg", Integer.toString(cal.getMaxDeg()));
+    }
+
     return props;
   }
 
@@ -150,6 +209,8 @@ public class SixDOFArmConfiguration {
     conf.setShoulderLength(parseDouble(props.getProperty("shoulderLength"), conf.shoulderLength));
     conf.setElbowLength(parseDouble(props.getProperty("elbowLength"), conf.elbowLength));
     conf.setClampLength(parseDouble(props.getProperty("clampLength"), conf.clampLength));
+    conf.setFloorMargin(parseDouble(props.getProperty("floorMargin"), conf.floorMargin));
+    conf.setBaseRadius(parseDouble(props.getProperty("baseRadius"), conf.baseRadius));
 
     conf.setMathShoulderMass(parseDouble(props.getProperty("mathShoulderMass"), conf.mathShoulderMass));
     conf.setMathShoulderLength(parseDouble(props.getProperty("mathShoulderLength"), conf.mathShoulderLength));
@@ -164,10 +225,34 @@ public class SixDOFArmConfiguration {
     conf.setMathWristTorque(parseDouble(props.getProperty("mathWristTorque"), conf.mathWristTorque));
 
     conf.setTimeBetweenCommands(parseInt(props.getProperty("timeBetweenCommands"), conf.timeBetweenCommands));
+    conf.setAckTimeoutMs(parseInt(props.getProperty("ackTimeoutMs"), conf.ackTimeoutMs));
     String logPath = props.getProperty("logFilePathname");
     if (logPath != null && !logPath.isBlank()) {
       conf.setLogFilePathname(logPath);
     }
+
+    ArmPose defPose = conf.getLastKnownPose();
+    conf.setLastKnownPose(new ArmPose(
+            parseInt(props.getProperty("lastPose.SH"), defPose.getShoulderHorizontal()),
+            parseInt(props.getProperty("lastPose.SV"), defPose.getShoulderVertical()),
+            parseInt(props.getProperty("lastPose.EV"), defPose.getElbowVertical()),
+            parseInt(props.getProperty("lastPose.WR"), defPose.getWristRotation()),
+            parseInt(props.getProperty("lastPose.WV"), defPose.getWristVertical()),
+            parseInt(props.getProperty("lastPose.CS"), defPose.getClamp())
+    ));
+
+    for (String axis : conf.calibrations.keySet()) {
+      JointCalibration defCal = conf.calibrations.get(axis);
+      String prefix = "calibration." + axis + ".";
+      boolean inverted = parseBoolean(props.getProperty(prefix + "inverted"), defCal.isInverted());
+      int offset = parseInt(props.getProperty(prefix + "offsetDeg"), defCal.getOffsetDeg());
+      int min = parseInt(props.getProperty(prefix + "minDeg"), defCal.getMinDeg());
+      int max = parseInt(props.getProperty(prefix + "maxDeg"), defCal.getMaxDeg());
+      if (min <= max) {
+        conf.setCalibration(axis, new JointCalibration(inverted, offset, min, max));
+      }
+    }
+
     return conf;
   }
 
@@ -191,6 +276,13 @@ public class SixDOFArmConfiguration {
     } catch (NumberFormatException ex) {
       return fallback;
     }
+  }
+
+  private static boolean parseBoolean(String raw, boolean fallback) {
+    if (raw == null || raw.isBlank()) {
+      return fallback;
+    }
+    return Boolean.parseBoolean(raw.trim());
   }
 
   public double getGravity() {
@@ -239,6 +331,22 @@ public class SixDOFArmConfiguration {
 
   public void setClampLength(double length) {
     this.clampLength = length;
+  }
+
+  public double getFloorMargin() {
+    return floorMargin;
+  }
+
+  public void setFloorMargin(double floorMargin) {
+    this.floorMargin = Math.max(0.0d, floorMargin);
+  }
+
+  public double getBaseRadius() {
+    return baseRadius;
+  }
+
+  public void setBaseRadius(double baseRadius) {
+    this.baseRadius = Math.max(0.0d, baseRadius);
   }
 
   public double getMathShoulderMass() {
@@ -321,11 +429,43 @@ public class SixDOFArmConfiguration {
     this.timeBetweenCommands = Math.max(0, timeBetweenCommands);
   }
 
+  public int getAckTimeoutMs() {
+    return ackTimeoutMs;
+  }
+
+  public void setAckTimeoutMs(int ackTimeoutMs) {
+    this.ackTimeoutMs = Math.max(100, ackTimeoutMs);
+  }
+
   public String getLogFilePathname() {
     return logFilePathname;
   }
 
   public void setLogFilePathname(String pathname) {
     this.logFilePathname = pathname;
+  }
+
+  public ArmPose getLastKnownPose() {
+    return lastKnownPose;
+  }
+
+  public void setLastKnownPose(ArmPose lastKnownPose) {
+    if (lastKnownPose != null) {
+      this.lastKnownPose = lastKnownPose;
+    }
+  }
+
+  public JointCalibration getCalibration(String action) {
+    return calibrations.getOrDefault(action, new JointCalibration(false, 0, -90, 90));
+  }
+
+  public void setCalibration(String action, JointCalibration calibration) {
+    if (action != null && calibration != null) {
+      calibrations.put(action, calibration);
+    }
+  }
+
+  public Map<String, JointCalibration> getCalibrations() {
+    return Collections.unmodifiableMap(calibrations);
   }
 }

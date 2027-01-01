@@ -136,4 +136,37 @@ public class PierinhoLanguageTest {
     assertFalse(PierinhoLanguage.isComment("SV20 # inline"));
     assertFalse(PierinhoLanguage.isComment(null));
   }
+
+  @Test
+  public void testExtendedCommandsWaitSpeedPoseMoveAndRepeat() {
+    CollisionDetector cd = new CollisionDetector();
+    String program = String.join("\n",
+            "# Extended .piho test",
+            "SPEED 75",
+            "POSE HOME",
+            "REPEAT 3",
+            "  SH20",
+            "  WAIT 100",
+            "  SH-20",
+            "END",
+            "MOVE 0,45,45,0,-45,50",
+            "POSE PARK"
+    );
+    PierinhoLanguage.VerificationResult res = PierinhoLanguage.verifyProgram(program, ArmPose.HOME, cd);
+    assertTrue(res.isValid(), () -> "Errors: " + res.getErrors());
+    // 2 setup + 3*3 loop + 2 tail = 13 expanded instructions
+    assertEquals(13, res.getInstructions().size());
+    assertEquals(ArmPose.PARK, res.getFinalPose());
+  }
+
+  @Test
+  public void testVerifyProgramDetectsUnbalancedLoopAndDryRunCollision() {
+    CollisionDetector cd = new CollisionDetector();
+
+    PierinhoLanguage.VerificationResult unclosed = PierinhoLanguage.verifyProgram("REPEAT 2\nSH10\n", ArmPose.HOME, cd);
+    assertFalse(unclosed.isValid());
+
+    PierinhoLanguage.VerificationResult collision = PierinhoLanguage.verifyProgram("SV90\nEV90\n", ArmPose.HOME, cd);
+    assertFalse(collision.isValid());
+  }
 }

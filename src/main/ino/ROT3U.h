@@ -18,13 +18,25 @@
 #define CLAMP_OPEN CLAMP_MIN
 
 #define DEFAULT_MOVE_DELAY 10
+#define MIN_STEP_DELAY_MS 5
+#define MAX_STEP_DELAY_MS 25
+#define UPDATE_INTERVAL_MS 10
 
 #undef DEBUG
 
 class ROT3U {
-  float lastServoAngles[NUM_OF_SERVOS];
+  float currentAngles[NUM_OF_SERVOS];
+  float startAngles[NUM_OF_SERVOS];
+  float targetAngles[NUM_OF_SERVOS];
 
-  void move(int channel, float to);
+  unsigned long moveStartMs;
+  unsigned long moveDurationMs;
+  unsigned long lastUpdateMs;
+  unsigned int stepDelayMs;
+  bool moving;
+
+  void startSingleMove(int channel, float degrees);
+  void applyPwm(int channel, float angle);
 
 public:
   ROT3U();
@@ -32,6 +44,7 @@ public:
 
   void begin();
 
+  // Single-joint non-blocking moves
   void moveShoulderVertically(float degrees);
   void moveShoulderHorizontally(float degrees);
   void moveElbowVertically(float degrees);
@@ -40,6 +53,20 @@ public:
   void closeClamp();
   void openClamp();
   void setClamp(float degrees);
+
+  // Coordinated 6-joint non-blocking move (synchronized cosine ease-in-out)
+  void moveAll(float sh, float sv, float ev, float wr, float wv, float cs);
+
+  // Non-blocking motion ticker: call in loop(). Returns true when a motion just completed.
+  bool update();
+
+  // Immediately halts any active motion at current angles
+  void stop();
+
+  bool isMoving() const;
+  void setSpeed(int speedPercent);
+  unsigned int getStepDelayMs() const;
+  float getCurrentAngle(int channel) const;
 
   static bool isValid(float degrees);
   static float clampAngle(int channel, float degrees);

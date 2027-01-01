@@ -244,22 +244,27 @@ Commands sent over USB serial (9600 baud, 8N1, LF-terminated) follow the format:
 <ACTION>[<DEGREES>] [<ID>]\n
 ```
 
-When Arduino parses and executes a valid command, it replies with:
+When Arduino parses and completes a valid command, it replies with:
 
 ```text
 ACK [<ID>]\n
 ```
 
+The desktop `Dispatcher` uses stop-and-wait flow control driven by `ACK [<ID>]` (with configurable timeout) for ordered commands and latest-wins coalescing per axis for continuous gamepad/face-tracking inputs.
+
 If a line is malformed or the action is unknown, the firmware prints an `ERR ...` diagnostic message and does **not** emit an `ACK`.
 
-Firmware-only helper commands supported directly over serial:
-* `DP` — move to default parked position
+Additional firmware commands supported directly over serial:
+* `MOVE <sh>,<sv>,<ev>,<wr>,<wv>,<cs>` — synchronized non-blocking 6-axis move with cosine ease-in-out
+* `SPEED <1..100>` — adjust servo interpolation speed
+* `STOP` — immediate emergency halt (interrupts active motion mid-sweep)
+* `DP` — smooth move to default parked position
 * `TR` — test response (returns `ACK [<ID>]` without moving servos)
 * `MY` / `MQ` — built-in demo routines
 
 ### Pierin-oh! scripting language (`.piho`)
 
-A `.piho` program is a plain-text file with one command per line. Blank lines and lines starting with `#` are ignored. Omitting the angle on a joint command defaults to `0` degrees.
+A `.piho` program is a plain-text file with one command per line. Blank lines and lines starting with `#` are ignored. Omitting the angle on a joint command defaults to `0` degrees. Pressing **Verify** runs static syntax checks **and** a full dry-run trajectory collision simulation before moving the hardware.
 
 | Command | Joint / Action | Parameter range | Description |
 | :--- | :--- | :--- | :--- |
@@ -271,22 +276,33 @@ A `.piho` program is a plain-text file with one command per line. Blank lines an
 | `CO` | Clamp open | *(none)* | Open the clamp (`20°`) |
 | `CC` | Clamp close | *(none)* | Close the clamp (`90°`) |
 | `CS` | Clamp set | `20` to `90` | Set clamp aperture to a specific angle |
+| `MOVE` | Coordinated 6-axis move | `sh,sv,ev,wr,wv,cs` | Move all 6 joints simultaneously |
+| `POSE` | Named pose | `HOME` or `PARK` | Move smoothly to a built-in safe pose |
+| `SPEED` | Motion speed | `1` to `100` | Adjust servo interpolation speed |
+| `WAIT` | Delay | `0` to `60000` (ms) | Pause between moves (interruptible via **Stop**) |
+| `REPEAT` / `END` | Loop block | `1` to `1000` | Repeat nested commands `N` times |
 
 Example (`src/main/piho/Hello World.piho`):
 
 ```text
 # Move shoulder to center/upright and bend elbow to 90 degrees
-SH
-SV
-EV90
+SPEED 75
+POSE HOME
+REPEAT 2
+  SH20
+  WAIT 300
+  SH-20
+END
+POSE PARK
 ```
 
-In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo).
+In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo). Use **Stop** to abort execution and issue an immediate emergency `STOP` to Arduino.
 
-### Configuration and logs
+### Face tracking, kinematics, and configuration
 
-* Configuration is stored in plain-text Java properties format at `~/Pierin-oh.conf.properties`.
-* Activity and command-acknowledgement logs are written to `~/Pierin-oh.log` (customizable in the **Serial Ports** tab).
+* **Face tracking:** supports both classic OpenCV cascade `.xml` files (`CascadeClassifier`) and modern OpenCV 4.9 YuNet `.onnx` models (`FaceDetectorYN`, auto-detected by `.onnx` extension), with EMA smoothing and deadband to reduce servo jitter.
+* **Inverse kinematics & calibration:** `InverseKinematics.solve(x, y, z, pitchDeg, ...)` provides analytical 3D positioning, and per-joint calibration (`calibration.<AXIS>.inverted`, `offsetDeg`, `minDeg`, `maxDeg`) + last known pose (`lastPose.*`) are stored in `~/Pierin-oh.conf.properties`.
+* **Logs:** written to `~/Pierin-oh.log` (customizable in the **Serial Ports** tab).
 
 ## License
 

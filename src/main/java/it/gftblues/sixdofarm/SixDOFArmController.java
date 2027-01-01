@@ -34,28 +34,25 @@ import it.gftblues.sixdofarm.ui.SixDOFArmControllerGUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmResources;
 import java.awt.image.BufferedImage;
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 
 /**
- * The {@code SixDOFArmController} is the main class that governs the robotic
- * arm.
+ * The {@code SixDOFArmController} coordinates arm state, kinematics, collision
+ * checking, serial dispatching, input devices, and {@code .piho} execution.
+ *
  * @author Gabriele Tafuro
  */
 public class SixDOFArmController
@@ -66,33 +63,37 @@ public class SixDOFArmController
 
   private static final String APPLICATION_NAME = "Pierin-oh";
   private static final String LOG_FILE = "Pierin-oh.log";
-  private static final String LF = "\n";
+
+  /**
+   * Exponential moving average factor (0..1) and deadband (degrees) for face tracking.
+   */
+  private static final double FACE_EMA_ALPHA = 0.25d;
+  private static final int FACE_DEADBAND_DEG = 3;
 
   private SixDOFArmControllerUI ui;
   private final SerialCommunicator comm;
-  private final GameController gameController = new GameController();
+  private final GameController gameController;
+  private final FaceRecognitionDevice recognizer;
+  private final ConfigurationStore configStore;
+
+  private final ArmState armState;
+  private final CollisionDetector collisionDetector;
+  private final Dispatcher dispatcher;
+  private final ProgramExecutor programExecutor;
+
+  private SixDOFArmConfiguration config;
 
   private int oldGameControllerX = 0;
   private int oldGameControllerY = 0;
   private int oldGameControllerClamp = 0;
+  private double smoothedFaceX = Double.NaN;
+  private double smoothedFaceY = Double.NaN;
   private int lastFaceX = Integer.MIN_VALUE;
   private int lastFaceY = Integer.MIN_VALUE;
   private long prevMilliseconds = System.currentTimeMillis();
 
   private volatile boolean useGameControllers = false;
-  private final FaceRecognitionDevice recognizer;
   private volatile boolean useFaceRecognition = false;
-
-  private int lastShoulderHorPos;
-  private int lastShoulderVerPos;
-  private int lastElbowVerPos;
-  private int lastWristVerPos;
-
-  private CollisionDetector collisionDetector;
-  private SixDOFArmConfiguration config;
-  private Dispatcher dispatcher = null;
-
-  private final AtomicBoolean programRunning = new AtomicBoolean(false);
 
   private static final Map<String, Joint> joints = createJoints();
   private static final Logger logger = Logger.getLogger(APPLICATION_NAME);
@@ -109,37 +110,88 @@ public class SixDOFArmController
     jnts.put(joint.getName(), joint);
     joint = new Clamp();
     jnts.put(joint.getName(), joint);
-    return jnts;
+    return Collections.unmodifiableMap(jnts);
   }
 
-  /**
-   * Gets the joints of the robotic arm.
-   * @return A {@code Map<String, Joint>} containing all joints.
-   */
   public static Map<String, Joint> getJoints() {
     return joints;
   }
 
   /**
-   * Constructor.
+   * Production constructor initializing all hardware controllers and loading
+   * configuration from {@code ~/Pierin-oh.conf.properties}.
    */
   public SixDOFArmController() {
-    loadConfiguration();
-    Set<String> ctrlNames = gameController.getControllerNames();
-    if (!ctrlNames.isEmpty()) {
-      useGameControllers = true;
-    }
-    gameController.addListener(this);
-    comm = new SerialCommunicator();
-    comm.addListener(this);
-    initialize();
-    recognizer = new FaceRecognitionDevice(config.getOpencvClassifierPathname());
-    recognizer.addFaceRecognitionDeviceListener(this);
+    this(
+            new SerialCommunicator(),
+            new GameController(),
+            null,
+            new ConfigurationStore(Path.of(System.getProperty("user.home"), APPLICATION_NAME + ".conf.properties")),
+            true
+    );
   }
 
   /**
-   * Sets the Pierin-oh! log file.
+   * Dependency-injected constructor suitable for unit tests and headless
+   * environments. Any optional device ({@code gameController}, {@code recognizer})
+   * may be {@code null}.
    */
+  public SixDOFArmController(
+          SerialCommunicator comm,
+          GameController gameController,
+          FaceRecognitionDevice recognizer,
+          ConfigurationStore configStore
+  ) {
+    this(comm, gameController, recognizer, configStore, false);
+  }
+
+  private SixDOFArmController(
+          SerialCommunicator comm,
+          GameController gameController,
+          FaceRecognitionDevice recognizer,
+          ConfigurationStore configStore,
+          boolean autoCreateRecognizer
+  ) {
+    this.configStore = configStore != null
+            ? configStore
+            : new ConfigurationStore(Path.of(System.getProperty("user.home"), APPLICATION_NAME + ".conf.properties"));
+    this.config = this.configStore.load();
+
+    this.armState = new ArmState(config.getLastKnownPose());
+    this.collisionDetector = new CollisionDetector();
+    syncCollisionDetectorGeometry();
+
+    this.comm = comm;
+    this.dispatcher = new Dispatcher(this);
+    this.dispatcher.setTimeBetweenCommands(config.getTimeBetweenCommands());
+    this.dispatcher.setAckTimeoutMs(config.getAckTimeoutMs());
+    if (this.comm != null) {
+      this.comm.addListener(this);
+      this.dispatcher.setComm(this.comm);
+    }
+
+    this.gameController = gameController;
+    if (this.gameController != null) {
+      if (!this.gameController.getControllerNames().isEmpty()) {
+        useGameControllers = true;
+      }
+      this.gameController.addListener(this);
+    }
+
+    if (recognizer != null) {
+      this.recognizer = recognizer;
+    } else if (autoCreateRecognizer) {
+      this.recognizer = new FaceRecognitionDevice(config.getOpencvClassifierPathname());
+    } else {
+      this.recognizer = null;
+    }
+    if (this.recognizer != null) {
+      this.recognizer.addFaceRecognitionDeviceListener(this);
+    }
+
+    this.programExecutor = new ProgramExecutor(this);
+  }
+
   private void setLogger() {
     String path = config.getLogFilePathname();
     if (path == null || path.isBlank()) {
@@ -161,26 +213,34 @@ public class SixDOFArmController
     }
   }
 
-  private void initialize() {
-    collisionDetector = new CollisionDetector();
+  private void syncCollisionDetectorGeometry() {
     collisionDetector.setBaseHeight(config.getBaseHeight());
-    collisionDetector.setClampLength(config.getClampLength());
-    collisionDetector.setElbowLength(config.getElbowLength());
     collisionDetector.setShoulderLength(config.getShoulderLength());
-    dispatcher = new Dispatcher(this);
-    dispatcher.setTimeBetweenCommands(config.getTimeBetweenCommands());
-    dispatcher.setComm(comm);
+    collisionDetector.setElbowLength(config.getElbowLength());
+    collisionDetector.setClampLength(config.getClampLength());
+    collisionDetector.setFloorMargin(config.getFloorMargin());
+    collisionDetector.setBaseRadius(config.getBaseRadius());
+  }
+
+  private int calibrateAngle(String action, int logicalDeg) {
+    return config.getCalibration(action).toServoAngle(logicalDeg);
   }
 
   private void sendToPort(String command) {
     dispatcher.addCommand(command);
   }
 
+  private void sendLiveToPort(String channelKey, String command) {
+    dispatcher.addLiveCommand(channelKey, command);
+  }
+
   @Override
   public String[] getSerialPortNames() {
-    List<String> ports = comm.getPortList();
-    if (ports != null && !ports.isEmpty()) {
-      return ports.toArray(new String[0]);
+    if (comm != null) {
+      List<String> ports = comm.getPortList();
+      if (ports != null && !ports.isEmpty()) {
+        return ports.toArray(new String[0]);
+      }
     }
     return new String[]{SixDOFArmResources.getString("NO_PORT_AVAILABLE")};
   }
@@ -208,11 +268,14 @@ public class SixDOFArmController
 
   @Override
   public String getSerialPortName() {
-    return comm.getComPortName();
+    return comm != null ? comm.getComPortName() : null;
   }
 
   @Override
   public void connectArm() {
+    if (comm == null) {
+      return;
+    }
     try {
       comm.setComPortName(ui.getSerialPortName());
       comm.setDataBit(ui.getSerialDataBit());
@@ -232,9 +295,6 @@ public class SixDOFArmController
   }
 
   public String getExistingLabel(String label) {
-    if (ui != null) {
-      return SixDOFArmResources.getString(label);
-    }
     return SixDOFArmResources.getString(label);
   }
 
@@ -242,15 +302,21 @@ public class SixDOFArmController
   public void disconnectArm() {
     this.useGameControllers = false;
     if (ui != null) {
-      ui.setGameCOntrollerEnabled(false);
+      ui.setGameControllerEnabled(false);
     }
     this.useFaceRecognition = false;
-    recognizer.stopRecognition();
+    if (recognizer != null) {
+      recognizer.stopRecognition();
+    }
     if (ui != null) {
       ui.setUseFaceRecognition(false);
     }
-    moveToOffPosition();
-    comm.close();
+    if (isArmConnected()) {
+      moveToOffPosition();
+    }
+    if (comm != null) {
+      comm.close();
+    }
   }
 
   @Override
@@ -258,9 +324,6 @@ public class SixDOFArmController
     return comm != null && comm.isConnected();
   }
 
-  /**
-   * Moves the arm to its start position.
-   */
   public void moveToStartPosition() {
     boolean prevUseGameCtrlrs = this.useGameControllers;
     this.useGameControllers = false;
@@ -269,6 +332,7 @@ public class SixDOFArmController
       ui.showWarningMessage(SixDOFArmResources.getString("MSG_STAND_CLEAR"));
     }
 
+    armState.setPose(ArmPose.HOME);
     moveElbowVertically(0);
     moveWristVertically(0);
     moveShoulderVertically(0);
@@ -292,24 +356,33 @@ public class SixDOFArmController
     this.useGameControllers = prevUseGameCtrlrs;
   }
 
+  /**
+   * Moves the arm safely into its folded parking pose and records the pose in
+   * configuration for smoother restarts.
+   */
   @Override
-  public void moveShoulderHorizontally(int deg) {
-    lastShoulderHorPos = deg;
-    sendToPort(Shoulder.ACTION_SH + (-lastShoulderHorPos));
-    if (ui != null) {
-      ui.setShoulderHorizontalPosition(deg);
+  public void moveToOffPosition() {
+    if (moveToPose(ArmPose.PARK)) {
+      config.setLastKnownPose(ArmPose.PARK);
     }
   }
 
   @Override
-  public boolean moveShoulderVertically(int deg) {
-    if (collisionDetector.collision(
-            lastShoulderVerPos, lastElbowVerPos, lastWristVerPos,
-            deg, lastElbowVerPos, lastWristVerPos)) {
+  public ArmPose getCurrentPose() {
+    return armState.getPose();
+  }
+
+  @Override
+  public boolean moveToPose(ArmPose target) {
+    if (target == null) {
+      return false;
+    }
+    ArmPose current = armState.getPose();
+    if (collisionDetector.collision(current, target)) {
       double pos = collisionDetector.verticalDistance(
-              deg,
-              lastElbowVerPos,
-              lastWristVerPos
+              target.getShoulderVertical(),
+              target.getElbowVertical(),
+              target.getWristVertical()
       );
       if (ui != null) {
         ui.showError(String.format(
@@ -319,8 +392,98 @@ public class SixDOFArmController
       }
       return false;
     }
-    lastShoulderVerPos = deg;
-    sendToPort(Shoulder.ACTION_SV + (-lastShoulderVerPos));
+
+    armState.setPose(target);
+    config.setLastKnownPose(target);
+
+    String cmd = String.format(
+            "MOVE %d,%d,%d,%d,%d,%d",
+            calibrateAngle(Shoulder.ACTION_SH, target.getShoulderHorizontal()),
+            calibrateAngle(Shoulder.ACTION_SV, target.getShoulderVertical()),
+            calibrateAngle(Elbow.ACTION_EV, target.getElbowVertical()),
+            calibrateAngle(Wrist.ACTION_WR, target.getWristRotation()),
+            calibrateAngle(Wrist.ACTION_WV, target.getWristVertical()),
+            calibrateAngle(Clamp.ACTION_CS, target.getClamp())
+    );
+    sendToPort(cmd);
+
+    if (ui != null) {
+      ui.setShoulderHorizontalPosition(target.getShoulderHorizontal());
+      ui.setShoulderVerticalPosition(target.getShoulderVertical());
+      ui.setElbowVerticalPosition(target.getElbowVertical());
+      ui.setWristRotationalPosition(target.getWristRotation());
+      ui.setWristVerticalPosition(target.getWristVertical());
+      ui.setClampAperturePosition(target.getClamp());
+    }
+    return true;
+  }
+
+  @Override
+  public boolean moveToCartesian(double x, double y, double z, double pitchDeg) {
+    Optional<ArmPose> solved = InverseKinematics.solve(
+            x, y, z, pitchDeg, armState.getPose(), collisionDetector
+    );
+    if (solved.isEmpty()) {
+      return false;
+    }
+    return moveToPose(solved.get());
+  }
+
+  @Override
+  public void setSpeed(int speedPercent) {
+    int clamped = Math.max(PierinhoLanguage.SPEED_MIN, Math.min(PierinhoLanguage.SPEED_MAX, speedPercent));
+    sendToPort(PierinhoLanguage.ACTION_SPEED + clamped);
+  }
+
+  @Override
+  public void moveShoulderHorizontally(int deg) {
+    moveShoulderHorizontally(deg, false);
+  }
+
+  private void moveShoulderHorizontally(int deg, boolean live) {
+    armState.updateShoulderHorizontal(deg);
+    int servoAngle = calibrateAngle(Shoulder.ACTION_SH, deg);
+    String cmd = Shoulder.ACTION_SH + servoAngle;
+    if (live) {
+      sendLiveToPort(Shoulder.ACTION_SH, cmd);
+    } else {
+      sendToPort(cmd);
+    }
+    if (ui != null) {
+      ui.setShoulderHorizontalPosition(deg);
+    }
+  }
+
+  @Override
+  public boolean moveShoulderVertically(int deg) {
+    return moveShoulderVertically(deg, false);
+  }
+
+  private boolean moveShoulderVertically(int deg, boolean live) {
+    ArmPose current = armState.getPose();
+    ArmPose candidate = current.withShoulderVertical(deg);
+    if (collisionDetector.collision(current, candidate)) {
+      double pos = collisionDetector.verticalDistance(
+              deg,
+              current.getElbowVertical(),
+              current.getWristVertical()
+      );
+      if (ui != null) {
+        ui.showError(String.format(
+                SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
+                pos
+        ));
+      }
+      return false;
+    }
+    armState.setPose(candidate);
+    int servoAngle = calibrateAngle(Shoulder.ACTION_SV, deg);
+    String cmd = Shoulder.ACTION_SV + servoAngle;
+    if (live) {
+      sendLiveToPort(Shoulder.ACTION_SV, cmd);
+    } else {
+      sendToPort(cmd);
+    }
     if (ui != null) {
       ui.setShoulderVerticalPosition(deg);
     }
@@ -329,13 +492,13 @@ public class SixDOFArmController
 
   @Override
   public boolean moveElbowVertically(int deg) {
-    if (collisionDetector.collision(
-            lastShoulderVerPos, lastElbowVerPos, lastWristVerPos,
-            lastShoulderVerPos, deg, lastWristVerPos)) {
+    ArmPose current = armState.getPose();
+    ArmPose candidate = current.withElbowVertical(deg);
+    if (collisionDetector.collision(current, candidate)) {
       double pos = collisionDetector.verticalDistance(
-              lastShoulderVerPos,
+              current.getShoulderVertical(),
               deg,
-              lastWristVerPos
+              current.getWristVertical()
       );
       if (ui != null) {
         ui.showError(String.format(
@@ -345,8 +508,9 @@ public class SixDOFArmController
       }
       return false;
     }
-    lastElbowVerPos = deg;
-    sendToPort(Elbow.ACTION_EV + lastElbowVerPos);
+    armState.setPose(candidate);
+    int servoAngle = calibrateAngle(Elbow.ACTION_EV, deg);
+    sendToPort(Elbow.ACTION_EV + servoAngle);
     if (ui != null) {
       ui.setElbowVerticalPosition(deg);
     }
@@ -355,12 +519,12 @@ public class SixDOFArmController
 
   @Override
   public boolean moveWristVertically(int deg) {
-    if (collisionDetector.collision(
-            lastShoulderVerPos, lastElbowVerPos, lastWristVerPos,
-            lastShoulderVerPos, lastElbowVerPos, deg)) {
+    ArmPose current = armState.getPose();
+    ArmPose candidate = current.withWristVertical(deg);
+    if (collisionDetector.collision(current, candidate)) {
       double pos = collisionDetector.verticalDistance(
-              lastShoulderVerPos,
-              lastElbowVerPos,
+              current.getShoulderVertical(),
+              current.getElbowVertical(),
               deg
       );
       if (ui != null) {
@@ -371,8 +535,9 @@ public class SixDOFArmController
       }
       return false;
     }
-    lastWristVerPos = deg;
-    sendToPort(Wrist.ACTION_WV + lastWristVerPos);
+    armState.setPose(candidate);
+    int servoAngle = calibrateAngle(Wrist.ACTION_WV, deg);
+    sendToPort(Wrist.ACTION_WV + servoAngle);
     if (ui != null) {
       ui.setWristVerticalPosition(deg);
     }
@@ -380,37 +545,56 @@ public class SixDOFArmController
   }
 
   @Override
-  public void moveToOffPosition() {
-    // Reserved for custom parking routine
-  }
-
-  @Override
   public void closeClamp() {
+    armState.updateClamp(Clamp.MAX);
     sendToPort(Clamp.ACTION_CC);
     if (ui != null) {
-      ui.setClampAperturelPosition(Clamp.MAX);
+      ui.setClampAperturePosition(Clamp.MAX);
     }
   }
 
   @Override
   public void openClamp() {
+    armState.updateClamp(Clamp.MIN);
     sendToPort(Clamp.ACTION_CO);
     if (ui != null) {
-      ui.setClampAperturelPosition(Clamp.MIN);
+      ui.setClampAperturePosition(Clamp.MIN);
     }
   }
 
   @Override
   public void setClamp(int degrees) {
-    sendToPort(Clamp.ACTION_CS + degrees);
+    setClamp(degrees, false);
+  }
+
+  private void setClamp(int degrees, boolean live) {
+    armState.updateClamp(degrees);
+    int servoAngle = calibrateAngle(Clamp.ACTION_CS, degrees);
+    String cmd = Clamp.ACTION_CS + servoAngle;
+    if (live) {
+      sendLiveToPort(Clamp.ACTION_CS, cmd);
+    } else {
+      sendToPort(cmd);
+    }
     if (ui != null) {
-      ui.setClampAperturelPosition(degrees);
+      ui.setClampAperturePosition(degrees);
     }
   }
 
   @Override
   public void rotateWrist(int rotation) {
-    sendToPort(Wrist.ACTION_WR + rotation);
+    rotateWrist(rotation, false);
+  }
+
+  private void rotateWrist(int rotation, boolean live) {
+    armState.updateWristRotation(rotation);
+    int servoAngle = calibrateAngle(Wrist.ACTION_WR, rotation);
+    String cmd = Wrist.ACTION_WR + servoAngle;
+    if (live) {
+      sendLiveToPort(Wrist.ACTION_WR, cmd);
+    } else {
+      sendToPort(cmd);
+    }
     if (ui != null) {
       ui.setWristRotationalPosition(rotation);
     }
@@ -423,12 +607,14 @@ public class SixDOFArmController
 
   @Override
   public void searchForGameControllers() {
-    gameController.searchForControllers();
+    if (gameController != null) {
+      gameController.searchForControllers();
+    }
   }
 
   @Override
   public Set<String> getGameControllerNames() {
-    return gameController.getControllerNames();
+    return gameController != null ? gameController.getControllerNames() : Collections.emptySet();
   }
 
   @Override
@@ -437,7 +623,7 @@ public class SixDOFArmController
   }
 
   @Override
-  public boolean areGameControlelrsEnabled() {
+  public boolean areGameControllersEnabled() {
     return useGameControllers;
   }
 
@@ -481,7 +667,12 @@ public class SixDOFArmController
   @Override
   public void useFaceRecognition(boolean use) {
     useFaceRecognition = use;
+    if (recognizer == null) {
+      return;
+    }
     if (useFaceRecognition) {
+      smoothedFaceX = Double.NaN;
+      smoothedFaceY = Double.NaN;
       if (!recognizer.isRunning()) {
         recognizer.startRecognition();
       }
@@ -496,25 +687,35 @@ public class SixDOFArmController
   @Override
   public void setClassifierFilePath(String absolutePath) {
     config.setOpencvClassifierPathname(absolutePath);
-    recognizer.setClassifierName(absolutePath);
+    if (recognizer != null) {
+      recognizer.setClassifierName(absolutePath);
+    }
   }
 
   @Override
   public void shutdown() {
     useGameControllers = false;
     useFaceRecognition = false;
-    gameController.shutdown();
-    recognizer.stopRecognition();
-    if (dispatcher != null) {
-      dispatcher.shutdown();
+    if (programExecutor.isRunning()) {
+      programExecutor.abort();
     }
-    if (comm.isConnected()) {
+    if (gameController != null) {
+      gameController.shutdown();
+    }
+    if (recognizer != null) {
+      recognizer.stopRecognition();
+    }
+    config.setLastKnownPose(armState.getPose());
+    try {
+      configStore.save(config);
+    } catch (IOException ex) {
+      logger.log(Level.WARNING, "Could not persist last arm pose on shutdown", ex);
+    }
+    dispatcher.shutdown();
+    if (comm != null && comm.isConnected()) {
       comm.close();
     }
-    logger.log(
-            Level.INFO,
-            SixDOFArmResources.getString("LOG_MESSAGE_PIERINHO_STOPPED")
-    );
+    logger.log(Level.INFO, SixDOFArmResources.getString("LOG_MESSAGE_PIERINHO_STOPPED"));
     if (loggerFile != null) {
       logger.removeHandler(loggerFile);
       loggerFile.close();
@@ -548,24 +749,24 @@ public class SixDOFArmController
         clamp = Math.max(Clamp.MIN, Math.min(Clamp.MAX, clamp));
         if (Math.abs(clamp - oldGameControllerClamp) > 2) {
           oldGameControllerClamp = clamp;
-          setClamp(clamp);
+          setClamp(clamp, true);
         }
       } else if (GameController.COMPONENT_X_AXIS.equals(component)) {
         int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
         if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerX) > 5) {
           oldGameControllerX = iValue;
-          moveShoulderHorizontally(-iValue);
+          moveShoulderHorizontally(-iValue, true);
         }
       } else if (GameController.COMPONENT_Y_AXIS.equals(component)) {
         int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
         if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerY) > 5) {
           oldGameControllerY = iValue;
-          moveShoulderVertically(-iValue);
+          moveShoulderVertically(-iValue, true);
         }
       } else if (GameController.COMPONENT_Z_ROTATION.equals(component)) {
         int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
         if (iValue >= -90 && iValue <= 90) {
-          rotateWrist(iValue);
+          rotateWrist(iValue, true);
         }
       }
     }
@@ -601,16 +802,27 @@ public class SixDOFArmController
     double centerX = point.getX() + dimension.getWidth() / 2.0d;
     double centerY = point.getY() + dimension.getHeight() / 2.0d;
 
-    int x = (int) Math.round(90.0d - (centerX * 180.0d / frameWidth));
-    int y = (int) Math.round(90.0d - (centerY * 180.0d / frameHeight));
+    double rawX = 90.0d - (centerX * 180.0d / frameWidth);
+    double rawY = 90.0d - (centerY * 180.0d / frameHeight);
 
-    if (x >= -90 && x <= 90 && Math.abs(x - lastFaceX) > 2) {
+    // Exponential moving average smoothing to eliminate servo jitter
+    smoothedFaceX = Double.isNaN(smoothedFaceX)
+            ? rawX
+            : (FACE_EMA_ALPHA * rawX + (1.0d - FACE_EMA_ALPHA) * smoothedFaceX);
+    smoothedFaceY = Double.isNaN(smoothedFaceY)
+            ? rawY
+            : (FACE_EMA_ALPHA * rawY + (1.0d - FACE_EMA_ALPHA) * smoothedFaceY);
+
+    int x = (int) Math.round(smoothedFaceX);
+    int y = (int) Math.round(smoothedFaceY);
+
+    if (x >= -90 && x <= 90 && Math.abs(x - lastFaceX) >= FACE_DEADBAND_DEG) {
       lastFaceX = x;
-      moveShoulderHorizontally(x);
+      moveShoulderHorizontally(x, true);
     }
-    if (y >= -90 && y <= 90 && Math.abs(y - lastFaceY) > 2) {
+    if (y >= -90 && y <= 90 && Math.abs(y - lastFaceY) >= FACE_DEADBAND_DEG) {
       lastFaceY = y;
-      moveShoulderVertically(y);
+      moveShoulderVertically(y, true);
     }
   }
 
@@ -633,54 +845,32 @@ public class SixDOFArmController
     if (config != null) {
       this.config = new SixDOFArmConfiguration(config);
       syncCollisionDetectorGeometry();
+      dispatcher.setTimeBetweenCommands(this.config.getTimeBetweenCommands());
+      dispatcher.setAckTimeoutMs(this.config.getAckTimeoutMs());
     }
   }
 
-  private void syncCollisionDetectorGeometry() {
-    if (collisionDetector != null && config != null) {
-      collisionDetector.setBaseHeight(config.getBaseHeight());
-      collisionDetector.setShoulderLength(config.getShoulderLength());
-      collisionDetector.setElbowLength(config.getElbowLength());
-      collisionDetector.setClampLength(config.getClampLength());
-    }
+  public CollisionDetector getCollisionDetector() {
+    return collisionDetector;
   }
 
-  private void loadConfiguration() {
-    Path path = getConfigurationPath();
-    if (!Files.exists(path)) {
-      config = new SixDOFArmConfiguration();
-      return;
-    }
-
-    Properties props = new Properties();
-    try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-      props.load(reader);
-      config = SixDOFArmConfiguration.fromProperties(props);
-    } catch (IOException ex) {
-      logger.log(Level.WARNING, "Unable to read configuration file " + path + ", using defaults", ex);
-      config = new SixDOFArmConfiguration();
-    }
+  public Dispatcher getDispatcher() {
+    return dispatcher;
   }
 
   @Override
   public void saveConfiguration() {
-    Path path = getConfigurationPath();
-    Properties props = config.toProperties();
-    try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-      props.store(writer, "Pierin-oh! configuration");
+    try {
+      configStore.save(config);
       if (ui != null) {
         ui.showMessage("MSG_CONFIGURATION_SAVED");
       }
     } catch (IOException ex) {
-      logger.log(Level.SEVERE, "Unable to save configuration file " + path, ex);
+      logger.log(Level.SEVERE, "Unable to save configuration file " + configStore.getConfigPath(), ex);
       if (ui != null) {
         ui.showError("Unable to save configuration: " + ex.getMessage());
       }
     }
-  }
-
-  private Path getConfigurationPath() {
-    return Path.of(System.getProperty("user.home"), APPLICATION_NAME + ".conf.properties");
   }
 
   @Override
@@ -766,80 +956,34 @@ public class SixDOFArmController
     logger.log(level, SixDOFArmResources.getString(msg), param1);
   }
 
-  /**
-   * Executes a Pierin-oh! program on a background daemon thread so the UI
-   * remains responsive.
-   *
-   * @param program Text of a Pierin-oh! program (lines separated by LF/CRLF).
-   */
+  @Override
+  public PierinhoLanguage.VerificationResult verifyProgram(String program) {
+    return PierinhoLanguage.verifyProgram(program, armState.getPose(), collisionDetector);
+  }
+
   @Override
   public void runProgram(String program) {
-    if (!isArmConnected()) {
+    if (!isArmConnected() && !dispatcher.isSimulation()) {
       if (ui != null) {
         ui.showError("ERROR_NOT_YET_CONNECTED");
       }
       return;
     }
-    if (program == null) {
-      return;
-    }
-    if (!programRunning.compareAndSet(false, true)) {
-      return;
-    }
+    programExecutor.start(program, ui);
+  }
 
-    String pathname = (ui != null) ? ui.getProgramPathname() : null;
-    final String displayPath = (pathname == null || pathname.isBlank())
-            ? SixDOFArmResources.getString("COMMON_UNKNOWN")
-            : pathname;
+  @Override
+  public void abortProgram() {
+    programExecutor.abort();
+  }
 
-    Thread runner = new Thread(() -> {
-      try {
-        String[] lines = program.split("\\R");
-        PierinhoLanguage lang = new PierinhoLanguage(this);
+  @Override
+  public boolean isProgramRunning() {
+    return programExecutor.isRunning();
+  }
 
-        logger.log(
-                Level.INFO,
-                SixDOFArmResources.getString("LOG_EXECUTING_PROGRAM"),
-                displayPath
-        );
-        if (ui != null) {
-          ui.notifyProgramMessage(Level.INFO, "LOG_EXECUTING_PROGRAM", displayPath);
-        }
-
-        boolean aborted = false;
-        for (int i = 0; i < lines.length; i++) {
-          if (!lines[i].isBlank() && !PierinhoLanguage.isComment(lines[i])) {
-            if (!lang.executeCommand(lines[i], i)) {
-              aborted = true;
-              break;
-            }
-          }
-        }
-
-        if (aborted) {
-          logger.log(
-                  Level.SEVERE,
-                  SixDOFArmResources.getString("LOG_ABORTED_PROGRAM"),
-                  displayPath
-          );
-          if (ui != null) {
-            ui.notifyProgramMessage(Level.SEVERE, "LOG_ABORTED_PROGRAM", displayPath);
-          }
-        } else {
-          logger.log(
-                  Level.INFO,
-                  SixDOFArmResources.getString("LOG_FINISHED_EXECUTING_PROGRAM"),
-                  displayPath
-          );
-          if (ui != null) {
-            ui.notifyProgramMessage(Level.INFO, "LOG_FINISHED_EXECUTING_PROGRAM", displayPath);
-          }
-        }
-      } finally {
-        programRunning.set(false);
-      }
-    }, "Pierin-oh-ProgramRunner");
-    runner.setDaemon(true);
-    runner.start();
+  @Override
+  public void emergencyStop() {
+    dispatcher.sendEmergencyStop();
   }
 }

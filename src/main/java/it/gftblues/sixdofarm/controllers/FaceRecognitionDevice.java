@@ -25,6 +25,7 @@ import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
 import java.awt.image.WritableRaster;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
@@ -35,12 +36,18 @@ import org.opencv.core.MatOfRect;
 import org.opencv.core.Point;
 import org.opencv.core.Rect;
 import org.opencv.core.Scalar;
+import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
 import org.opencv.objdetect.CascadeClassifier;
+import org.opencv.objdetect.FaceDetectorYN;
 import org.opencv.videoio.VideoCapture;
 
 /**
  * Class based on OpenCV that uses the PC webcam to track the user's face.
+ *
+ * <p>Supports both classic Haar/LBP cascade XML files ({@link CascadeClassifier})
+ * and modern OpenCV 4.9 YuNet {@code .onnx} models ({@link FaceDetectorYN}),
+ * selected automatically based on the model file extension.</p>
  *
  * @author Gabriele Tafuro
  * @since 1.0
@@ -57,11 +64,6 @@ public class FaceRecognitionDevice {
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final boolean openCvAvailable;
 
-  /**
-   * Constructor.
-   *
-   * @param classifierName The OpenCV cascade classifier filename.
-   */
   public FaceRecognitionDevice(String classifierName) {
     this.classifierName = classifierName;
     this.openCvAvailable = ensureOpenCvLoaded();
@@ -93,23 +95,33 @@ public class FaceRecognitionDevice {
     }
   }
 
-  /**
-   * Starts the face recognition loop on a dedicated daemon thread.
-   */
   public synchronized void startRecognition() {
     if (!openCvAvailable || running.get()) {
       return;
     }
-    String classifier = this.classifierName;
-    if (classifier == null || classifier.isBlank()) {
-      LOGGER.warning("No OpenCV classifier file configured.");
+    String modelPath = this.classifierName;
+    if (modelPath == null || modelPath.isBlank()) {
+      LOGGER.warning("No OpenCV face detector model configured.");
       return;
     }
 
-    CascadeClassifier faceDetector = new CascadeClassifier();
-    if (!faceDetector.load(classifier)) {
-      LOGGER.log(Level.WARNING, "Failed to load OpenCV classifier: {0}", classifier);
-      return;
+    boolean useYuNet = modelPath.toLowerCase(Locale.ROOT).endsWith(".onnx");
+    CascadeClassifier cascadeDetector = null;
+    FaceDetectorYN yunetDetector = null;
+
+    if (useYuNet) {
+      try {
+        yunetDetector = FaceDetectorYN.create(modelPath, "", new Size(320, 320), 0.7f, 0.3f, 5000);
+      } catch (Throwable ex) {
+        LOGGER.log(Level.WARNING, "Failed to load YuNet ONNX model: " + modelPath, ex);
+        return;
+      }
+    } else {
+      cascadeDetector = new CascadeClassifier();
+      if (!cascadeDetector.load(modelPath)) {
+        LOGGER.log(Level.WARNING, "Failed to load OpenCV cascade classifier: {0}", modelPath);
+        return;
+      }
     }
 
     VideoCapture camera = new VideoCapture(0);
@@ -119,26 +131,28 @@ public class FaceRecognitionDevice {
       return;
     }
 
+    final CascadeClassifier finalCascade = cascadeDetector;
+    final FaceDetectorYN finalYuNet = yunetDetector;
+
     running.set(true);
     recognition = new Thread(() -> {
       Mat frame = new Mat();
       MatOfRect faceDetections = new MatOfRect();
+      Mat yunetFaces = new Mat();
       try {
         while (running.get() && !Thread.currentThread().isInterrupted()) {
           if (camera.isOpened() && camera.read(frame) && !frame.empty()) {
-            faceDetector.detectMultiScale(frame, faceDetections);
-            Rect best = new Rect();
-            for (Rect rect : faceDetections.toArray()) {
-              if (rect.width > best.width) {
-                best = rect;
-              }
-            }
+            Rect best = (finalYuNet != null)
+                    ? detectWithYuNet(finalYuNet, frame, yunetFaces)
+                    : detectWithCascade(finalCascade, frame, faceDetections);
+
             if (best.width > 0 && best.height > 0) {
               Imgproc.rectangle(
                       frame,
                       new Point(best.x, best.y),
                       new Point(best.x + best.width, best.y + best.height),
-                      new Scalar(0, 255, 0)
+                      new Scalar(0, 255, 0),
+                      2
               );
             }
 
@@ -160,6 +174,7 @@ public class FaceRecognitionDevice {
       } finally {
         running.set(false);
         faceDetections.release();
+        yunetFaces.release();
         frame.release();
         if (camera.isOpened()) {
           camera.release();
@@ -170,9 +185,35 @@ public class FaceRecognitionDevice {
     recognition.start();
   }
 
-  /**
-   * Stops the recognition thread cleanly and waits briefly for camera release.
-   */
+  private static Rect detectWithCascade(CascadeClassifier detector, Mat frame, MatOfRect out) {
+    detector.detectMultiScale(frame, out);
+    Rect best = new Rect();
+    for (Rect rect : out.toArray()) {
+      if (rect.width > best.width) {
+        best = rect;
+      }
+    }
+    return best;
+  }
+
+  private static Rect detectWithYuNet(FaceDetectorYN detector, Mat frame, Mat faces) {
+    detector.setInputSize(new Size(frame.cols(), frame.rows()));
+    detector.detect(frame, faces);
+    Rect best = new Rect();
+    if (faces.rows() > 0 && faces.cols() >= 4) {
+      float[] row = new float[faces.cols()];
+      for (int i = 0; i < faces.rows(); i++) {
+        faces.get(i, 0, row);
+        int w = Math.round(row[2]);
+        int h = Math.round(row[3]);
+        if (w > best.width) {
+          best = new Rect(Math.round(row[0]), Math.round(row[1]), w, h);
+        }
+      }
+    }
+    return best;
+  }
+
   public synchronized void stopRecognition() {
     running.set(false);
     if (recognition != null) {

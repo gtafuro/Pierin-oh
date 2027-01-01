@@ -136,7 +136,15 @@ public interface SixDOFArmControllerInterface {
    * @return {@code true} if game controllers are enabled, {@code false} 
    * otherwise.
    */
-  public boolean areGameControlelrsEnabled();
+  public boolean areGameControllersEnabled();
+
+  /**
+   * @deprecated Use {@link #areGameControllersEnabled()} instead.
+   */
+  @Deprecated
+  public default boolean areGameControlelrsEnabled() {
+    return areGameControllersEnabled();
+  }
   
   /**
    * Notifies to the {@code SixDOFArmControllerInterface} implementation thar the
@@ -325,4 +333,45 @@ public interface SixDOFArmControllerInterface {
   public void saveConfiguration();
 
   public void runProgram(String program);
+
+  /**
+   * Runs static verification and collision dry-run on a {@code .piho} program.
+   */
+  public PierinhoLanguage.VerificationResult verifyProgram(String program);
+
+  /**
+   * Aborts the currently running program and issues an emergency stop.
+   */
+  public void abortProgram();
+
+  /**
+   * Returns {@code true} if a {@code .piho} program is currently executing.
+   */
+  public boolean isProgramRunning();
+
+  /**
+   * Flushes pending commands and immediately halts arm motion.
+   */
+  public void emergencyStop();
+
+  /**
+   * Sets the servo interpolation speed percentage (1..100).
+   */
+  public void setSpeed(int speedPercent);
+
+  /**
+   * Moves all 6 joints simultaneously to {@code pose} after collision checking.
+   */
+  public boolean moveToPose(ArmPose pose);
+
+  /**
+   * Moves the clamp tip to 3D Cartesian coordinates (meters) using analytical
+   * inverse kinematics.
+   */
+  public boolean moveToCartesian(double x, double y, double z, double pitchDeg);
+
+  /**
+   * Returns the current logical pose of the arm.
+   */
+  public ArmPose getCurrentPose();
 }

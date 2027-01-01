@@ -140,6 +140,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     programPathLabel = new javax.swing.JLabel();
     verifyBtn = new javax.swing.JButton();
     runBtn = new javax.swing.JButton();
+    stopBtn = new javax.swing.JButton();
     outputPanel = new javax.swing.JPanel();
     outputLabel = new javax.swing.JLabel();
     outputAreaPanel = new javax.swing.JScrollPane();
@@ -207,6 +208,14 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
       }
     });
 
+    stopBtn.setText(bundle.getString("TAB_PROGRAM_STOP_BTN")); // NOI18N
+    stopBtn.setActionCommand(bundle.getString("TAB_PROGRAM_STOP_BTN")); // NOI18N
+    stopBtn.addActionListener(new java.awt.event.ActionListener() {
+      public void actionPerformed(java.awt.event.ActionEvent evt) {
+        stopBtnActionPerformed(evt);
+      }
+    });
+
     outputLabel.setText(bundle.getString("TAB_PROGRAM_OUTPUT")); // NOI18N
 
     outputTextArea.setEditable(false);
@@ -259,6 +268,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
               .addComponent(insertCommandBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(verifyBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(runBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+              .addComponent(stopBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(clearBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))))
         .addContainerGap())
     );
@@ -283,6 +293,8 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
             .addComponent(verifyBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(runBtn)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(stopBtn)
             .addGap(0, 0, Short.MAX_VALUE)))
         .addGap(18, 18, 18)
         .addComponent(outputPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -306,63 +318,20 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   }// </editor-fold>//GEN-END:initComponents
 
   private void verifyBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_verifyBtnActionPerformed
-    String[] lines = program.getText().split("\n");
-    int len = lines.length;
-    boolean verified = true;
-//    PierinhoLanguage lang = new PierinhoLanguage();
-    String[] commandInfo;
-    if (len == 0 || (len == 1 && lines[0].trim().length() == 0)) {
-      notifyProgramMessage(
-              Level.INFO,
-              "MSG_NOTHING_TO_VERIFY"
-      );
+    String code = program.getText();
+    if (code == null || code.isBlank()) {
+      notifyProgramMessage(Level.INFO, "MSG_NOTHING_TO_VERIFY");
+      return;
+    }
+    notifyProgramMessage(Level.INFO, "MSG_VERIFYING_CODE");
+    PierinhoLanguage.VerificationResult result = armController.verifyProgram(code);
+    if (result.isValid()) {
+      notifyProgramMessage(Level.INFO, "MSG_VERIFICATION_COMPLETED_SUCCESSFULLY");
     } else {
-      int errors = 0;
-      notifyProgramMessage(
-              Level.INFO,
-              "MSG_VERIFYING_CODE"
-      );
-      for (int i = 0; i < len; i++) {
-        if (lines[i].trim().length() > 0) {
-          if (!PierinhoLanguage.isComment(lines[i])) {
-            commandInfo = PierinhoLanguage.getValidCommand(lines[i]);
-            if (commandInfo[PierinhoLanguage.COMMAND_ERROR] != null) {
-              verified = false;
-              errors++;
-              if (commandInfo[PierinhoLanguage.COMMAND_ERROR].compareTo(
-                      PierinhoLanguage.ERROR_NO_COMMAND_FOUND) == 0) {
-                notifyProgramMessage(
-                        Level.INFO,
-                        "ERROR_INVALID_COMMAND_IN_LIST",
-                        commandInfo[PierinhoLanguage.COMMAND_ACTION],
-                        i+1
-                );
-              } else {
-                notifyProgramMessage(
-                        Level.INFO,
-                        "ERROR_INVALID_VALUE_FOR_COMMAND",
-                        commandInfo[PierinhoLanguage.COMMAND_AMOUNT],
-                        commandInfo[PierinhoLanguage.COMMAND_ACTION],
-                        i+1
-                );
-              }
-//              break;
-            }
-          }
-        }
+      for (String err : result.getErrors()) {
+        notifyProgramMessage(Level.SEVERE, err);
       }
-      if (verified) {
-        notifyProgramMessage(
-                Level.INFO,
-                "MSG_VERIFICATION_COMPLETED_SUCCESSFULLY"
-        );
-      } else {
-        notifyProgramMessage(
-                Level.INFO,
-                "MSG_VERIFICATION_FOUND_ERRORS",
-                errors
-        );
-      }
+      notifyProgramMessage(Level.SEVERE, "MSG_VERIFICATION_FOUND_ERRORS", result.getErrors().size());
     }
   }//GEN-LAST:event_verifyBtnActionPerformed
 
@@ -394,6 +363,10 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     armController.runProgram(program.getText());
   }//GEN-LAST:event_runBtnActionPerformed
 
+  private void stopBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_stopBtnActionPerformed
+    armController.abortProgram();
+  }//GEN-LAST:event_stopBtnActionPerformed
+
   private void clearBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearBtnActionPerformed
     this.outputTextArea.setText("");
   }//GEN-LAST:event_clearBtnActionPerformed
@@ -414,6 +387,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   private javax.swing.JButton runBtn;
   private javax.swing.JButton saveAsBtn;
   private javax.swing.JButton saveBtn;
+  private javax.swing.JButton stopBtn;
   private javax.swing.JButton verifyBtn;
   // End of variables declaration//GEN-END:variables
 
@@ -602,11 +576,8 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   }
 
   public void armConnected(boolean connected) {
-    if (connected) {
-      runBtn.setEnabled(true);
-    } else {
-      runBtn.setEnabled(false);
-    }
+    runBtn.setEnabled(connected);
+    stopBtn.setEnabled(connected);
   }
 
   public String getProgramPathname() {

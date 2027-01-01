@@ -267,6 +267,14 @@ public interface SixDOFArmControllerUI {
    *        {@code true} of game controllers have to be used, {@code false}
    *        otherwise.
    */
+  public default void setGameControllerEnabled(boolean enable) {
+    setGameCOntrollerEnabled(enable);
+  }
+
+  /**
+   * @deprecated Use {@link #setGameControllerEnabled(boolean)} instead.
+   */
+  @Deprecated
   public void setGameCOntrollerEnabled(boolean enable);
   
   /**
@@ -288,6 +296,14 @@ public interface SixDOFArmControllerUI {
   public void setWristVerticalPosition(int deg);
   public void setWristRotationalPosition(int deg);
   public void setShoulderHorizontalPosition(int deg);
+  public default void setClampAperturePosition(int deg) {
+    setClampAperturelPosition(deg);
+  }
+
+  /**
+   * @deprecated Use {@link #setClampAperturePosition(int)} instead.
+   */
+  @Deprecated
   public void setClampAperturelPosition(int deg);
 
   public void setClampLength(double len);

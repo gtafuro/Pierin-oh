@@ -19,6 +19,7 @@ package it.gftblues.sixdofarm.ui;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import java.util.Locale;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.Document;
@@ -67,6 +68,9 @@ public class SixDOFArmMathsTab extends javax.swing.JPanel {
 
   private void postInitializing() {
     shTable.setWidths();
+    shoulderTableModel.setOnRecalculate(this::updateMaxWeightLabel);
+    elbowTableModel.setOnRecalculate(this::updateMaxWeightLabel);
+    wristTableModel.setOnRecalculate(this::updateMaxWeightLabel);
     Document gravityDoc = gravity.getDocument();
     gravityDoc.addDocumentListener(new DocumentListener() {
       @Override
@@ -81,10 +85,11 @@ public class SixDOFArmMathsTab extends javax.swing.JPanel {
 
       @Override
       public void changedUpdate(DocumentEvent e) {
-        throw new UnsupportedOperationException("Not supported yet."); //To change body of generated methods, choose Tools | Templates.
+        updateMathsTables();
       }
     });
     setTablesColumnWidths();
+    updateMaxWeightLabel();
   }
 
   /**
@@ -290,11 +295,11 @@ public class SixDOFArmMathsTab extends javax.swing.JPanel {
   // End of variables declaration//GEN-END:variables
 
   private void updateMathsTables() {
-    float data;
+    double data;
     try {
-      data = Float.valueOf(gravity.getText());
+      data = Double.parseDouble(gravity.getText().trim());
     } catch (NumberFormatException nfe) {
-      data = 0.0f;
+      data = 0.0d;
     }
     if (shoulderTableModel != null) {
       shoulderTableModel.setGravity(data);
@@ -305,6 +310,21 @@ public class SixDOFArmMathsTab extends javax.swing.JPanel {
     if (wristTableModel != null) {
       wristTableModel.setGravity(data);
     }
+    updateMaxWeightLabel();
+  }
+
+  private void updateMaxWeightLabel() {
+    if (maxweightValueLabel == null
+            || shoulderTableModel == null
+            || elbowTableModel == null
+            || wristTableModel == null) {
+      return;
+    }
+    double limitingPayload = Math.min(
+            shoulderTableModel.getMaxLiftableMass(),
+            Math.min(elbowTableModel.getMaxLiftableMass(), wristTableModel.getMaxLiftableMass())
+    );
+    maxweightValueLabel.setText(String.format(Locale.US, "%.2f", limitingPayload));
   }
 
   public void setShoulderMaths(double mass, double length, double torque) {
@@ -314,17 +334,15 @@ public class SixDOFArmMathsTab extends javax.swing.JPanel {
   }
 
   public void setElbowMaths(double mass, double length, double torque) {
-    elbowTableModel.setValueAt(mass, 0, 1);
-    elbowTableModel.setValueAt(length, 1, 1);
-    elbowTableModel.setValueAt(torque, 2, 2);
-    elbowTableModel.calculate();
+    elbowTableModel.setMass(mass);
+    elbowTableModel.setLength(length);
+    elbowTableModel.setTorque(torque);
   }
-  
+
   public void setWristMaths(double mass, double length, double torque) {
-    wristTableModel.setValueAt(mass, 0, 1);
-    wristTableModel.setValueAt(length, 1, 1);
-    wristTableModel.setValueAt(torque, 2, 2);
-    wristTableModel.calculate();
+    wristTableModel.setMass(mass);
+    wristTableModel.setLength(length);
+    wristTableModel.setTorque(torque);
   }
 
   private void setTablesColumnWidths() {

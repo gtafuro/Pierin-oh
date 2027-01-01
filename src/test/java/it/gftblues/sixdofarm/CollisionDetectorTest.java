@@ -73,4 +73,24 @@ public class CollisionDetectorTest {
     assertEquals(0.570d, cd.verticalDistance(0, 0, 0), 1e-6);
     assertEquals(0.370d, cd.horizontalDistance(90, 0, 0), 1e-6);
   }
+
+  @Test
+  public void testBaseCylinderAndFloorMarginEnforcement() {
+    CollisionDetector cd = new CollisionDetector();
+    cd.setFloorMargin(0.050d);
+    // (90, 90, -90) puts tip at z = 0.035m, which violates a 5cm floor margin
+    assertTrue(cd.poseCollides(90, 90, -90));
+
+    // Segment intersection helper detects crossing segments and ignores parallel ones
+    assertTrue(CollisionDetector.segmentsIntersect(0, 0, 1, 1, 0, 1, 1, 0));
+    assertFalse(CollisionDetector.segmentsIntersect(0, 0, 1, 0, 0, 1, 1, 1));
+  }
+
+  @Test
+  public void testSweepDetectsMidTrajectoryCollision() {
+    CollisionDetector cd = new CollisionDetector();
+    // Both endpoints (sv=45, ev=90, wr=-90) and (sv=-45, ev=90, wr=-90) are safe,
+    // while sweeping (90, 75, -90) -> (90, 75, 90) dips below floor along the sweep.
+    assertTrue(cd.collision(90, 75, -90, 90, 75, 90));
+  }
 }
