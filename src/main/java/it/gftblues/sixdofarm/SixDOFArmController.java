@@ -19,6 +19,7 @@ package it.gftblues.sixdofarm;
  * Copyright 2020 Gabriele Tafuro
  */
 
+import com.formdev.flatlaf.FlatLightLaf;
 import it.gftblues.sixdofarm.controllers.FaceRecognitionDevice;
 import it.gftblues.sixdofarm.controllers.FaceRecognitionDeviceListener;
 import it.gftblues.sixdofarm.controllers.GameController;
@@ -364,6 +365,24 @@ public class SixDOFArmController
   public void moveToOffPosition() {
     if (moveToPose(ArmPose.PARK)) {
       config.setLastKnownPose(ArmPose.PARK);
+      relaxServos();
+    }
+  }
+
+  @Override
+  public void relaxServos() {
+    sendToPort(PierinhoLanguage.ACTION_RELAX);
+  }
+
+  @Override
+  public boolean isSimulationMode() {
+    return dispatcher != null && dispatcher.isSimulation();
+  }
+
+  @Override
+  public void setSimulationMode(boolean enabled) {
+    if (dispatcher != null) {
+      dispatcher.setSimulation(enabled);
     }
   }
 
@@ -630,7 +649,7 @@ public class SixDOFArmController
   @Override
   public void notifyUIReady() {
     ui.setSerialPortName(getSerialPortName());
-    ui.setSerialDataRate(9600);
+    ui.setSerialDataRate(115200);
     ui.setSerialDataBit(8);
     ui.setSerialParity(SerialCommunicator.Parity.None);
     ui.setSerialStopBit(1);
@@ -827,6 +846,16 @@ public class SixDOFArmController
   }
 
   public static void main(String[] args) {
+    if (args != null && args.length > 0) {
+      int exitCode = PierinhoCLI.run(args, System.out, System.err);
+      System.exit(exitCode);
+      return;
+    }
+    try {
+      FlatLightLaf.setup();
+    } catch (Throwable ex) {
+      logger.log(Level.WARNING, "Unable to initialize FlatLaf Look & Feel, using default", ex);
+    }
     SixDOFArmController pc = new SixDOFArmController();
     java.awt.EventQueue.invokeLater(() -> new SixDOFArmControllerGUI(pc).setVisible(true));
   }
@@ -850,6 +879,7 @@ public class SixDOFArmController
     }
   }
 
+  @Override
   public CollisionDetector getCollisionDetector() {
     return collisionDetector;
   }

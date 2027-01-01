@@ -108,6 +108,16 @@ public class CommandDlg extends javax.swing.JDialog {
     errorLabel = new javax.swing.JLabel();
     okBtn = new javax.swing.JButton();
     cancelBtn = new javax.swing.JButton();
+    presetCombo = new javax.swing.JComboBox<>(new String[]{
+      "-- Extended .piho commands --",
+      "WAIT 500",
+      "SPEED 75",
+      "POSE HOME",
+      "POSE PARK",
+      "RELAX",
+      "MOVE 0,0,0,0,0,50",
+      "REPEAT 2\n  \nEND"
+    });
 
     setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
@@ -286,6 +296,15 @@ public class CommandDlg extends javax.swing.JDialog {
       }
     });
 
+    presetCombo.addActionListener(evt -> {
+      if (presetCombo.getSelectedIndex() > 0) {
+        String selected = (String) presetCombo.getSelectedItem();
+        commandLabel.setText(selected);
+        errorLabel.setText(" ");
+        okBtn.setEnabled(true);
+      }
+    });
+
     javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
     getContentPane().setLayout(layout);
     layout.setHorizontalGroup(
@@ -304,7 +323,8 @@ public class CommandDlg extends javax.swing.JDialog {
               .addComponent(okBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(cancelBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
             .addGap(0, 0, Short.MAX_VALUE))
-          .addComponent(commandLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+          .addComponent(commandLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+          .addComponent(presetCombo, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         .addContainerGap())
     );
     layout.setVerticalGroup(
@@ -321,7 +341,9 @@ public class CommandDlg extends javax.swing.JDialog {
         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
           .addComponent(movementPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
           .addComponent(amountPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-        .addGap(18, 18, 18)
+        .addGap(12, 12, 12)
+        .addComponent(presetCombo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(12, 12, 12)
         .addComponent(commandLabel)
         .addGap(18, 18, 18)
         .addComponent(errorLabel)
@@ -382,7 +404,7 @@ public class CommandDlg extends javax.swing.JDialog {
   }//GEN-LAST:event_clampRadioBtnFocusGained
 
   private void amountActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_amountActionPerformed
-    // TODO add your handling code here:
+    showCommand();
   }//GEN-LAST:event_amountActionPerformed
 
   private void move3BtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_move3BtnActionPerformed
@@ -407,6 +429,7 @@ public class CommandDlg extends javax.swing.JDialog {
   private javax.swing.JPanel movementPanel;
   private javax.swing.ButtonGroup movementsGroup;
   private javax.swing.JButton okBtn;
+  private javax.swing.JComboBox<String> presetCombo;
   private javax.swing.JRadioButton shoulderRadioBtn;
   private javax.swing.JRadioButton wristRadioBtn;
   // End of variables declaration//GEN-END:variables
@@ -491,26 +514,15 @@ public class CommandDlg extends javax.swing.JDialog {
       amountRange.setText(" ");
     }
     if (cmd[PierinhoLanguage.COMMAND_ERROR] == null) {
-/*      if ((cmd[PierinhoLanguage.COMMAND_ACTION].compareTo(PierinhoLanguage.ACTION_CLAMP_SET)) == 0) {
-        System.out.println("Bingo!");
-      }*/
       okBtn.setEnabled(true);
-      commandLabel.setText(
-              cmd[PierinhoLanguage.COMMAND_ACTION]+
-              cmd[PierinhoLanguage.COMMAND_AMOUNT]
-      );
+      String amountText = (pc != null && pc.hasParameter()) ? cmd[PierinhoLanguage.COMMAND_AMOUNT] : "";
+      commandLabel.setText(cmd[PierinhoLanguage.COMMAND_ACTION] + amountText);
       errorLabel.setText(" ");
     } else {
       okBtn.setEnabled(false);
       commandLabel.setText(" ");
       errorLabel.setText(
-              String.format(
-                      SixDOFArmResources.getString(
-                              cmd[PierinhoLanguage.COMMAND_ERROR]
-                      ),
-                      Integer.parseInt(cmd[PierinhoLanguage.COMMAND_AMOUNT]),
-                      cmd[PierinhoLanguage.COMMAND_ACTION]
-              )
+              SixDOFArmResources.getString(cmd[PierinhoLanguage.COMMAND_ERROR])
       );
     }
   }

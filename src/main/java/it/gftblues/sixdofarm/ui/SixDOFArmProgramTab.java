@@ -137,6 +137,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     saveBtn = new javax.swing.JButton();
     saveAsBtn = new javax.swing.JButton();
     insertCommandBtn = new javax.swing.JButton();
+    recordPoseBtn = new javax.swing.JButton();
     programPathLabel = new javax.swing.JLabel();
     verifyBtn = new javax.swing.JButton();
     runBtn = new javax.swing.JButton();
@@ -189,6 +190,9 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
         insertCommandBtnActionPerformed(evt);
       }
     });
+
+    recordPoseBtn.setText(bundle.getString("TAB_PROGRAM_RECORD_POSE_BTN")); // NOI18N
+    recordPoseBtn.addActionListener(evt -> gui.recordCurrentPoseToProgram());
 
     programPathLabel.setText("");
 
@@ -266,6 +270,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
               .addComponent(saveBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(loadBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(insertCommandBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+              .addComponent(recordPoseBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(verifyBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(runBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(stopBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -289,7 +294,9 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
             .addComponent(saveAsBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(insertCommandBtn)
-            .addGap(18, 18, 18)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(recordPoseBtn)
+            .addGap(12, 12, 12)
             .addComponent(verifyBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(runBtn)
@@ -384,6 +391,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   private javax.swing.JLabel programLabel;
   private javax.swing.JScrollPane programPanel;
   private javax.swing.JLabel programPathLabel;
+  private javax.swing.JButton recordPoseBtn;
   private javax.swing.JButton runBtn;
   private javax.swing.JButton saveAsBtn;
   private javax.swing.JButton saveBtn;
@@ -582,6 +590,20 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   public String getProgramPathname() {
     return programPathLabel.getText();
+  }
+
+  /**
+   * Appends a single {@code .piho} command on a new line in the editor.
+   */
+  public void appendCommand(String cmd) {
+    if (cmd == null || cmd.isBlank()) {
+      return;
+    }
+    String existing = program.getText();
+    if (!existing.isEmpty() && !existing.endsWith("\n")) {
+      program.append("\n");
+    }
+    program.append(cmd + "\n");
   }
 
   @Override

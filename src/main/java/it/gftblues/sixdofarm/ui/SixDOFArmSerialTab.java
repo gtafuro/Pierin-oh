@@ -124,6 +124,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     logFileBtn = new javax.swing.JButton();
     logFile = new javax.swing.JTextField();
     logFileLabel = new javax.swing.JLabel();
+    simulationModeCheckBox = new javax.swing.JCheckBox();
 
     innerPanel.setMaximumSize(new java.awt.Dimension(404, 380));
     innerPanel.setMinimumSize(new java.awt.Dimension(404, 380));
@@ -350,6 +351,12 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     logFileLabel.setLabelFor(logFile);
     logFileLabel.setText(bundle.getString("TAB_SERIAL_LOG_FILE")); // NOI18N
 
+    simulationModeCheckBox.setText(bundle.getString("TAB_SERIAL_SIMULATION_MODE")); // NOI18N
+    simulationModeCheckBox.addActionListener(evt -> {
+      armController.setSimulationMode(simulationModeCheckBox.isSelected());
+      gui.enablePad();
+    });
+
     javax.swing.GroupLayout logFilePanelLayout = new javax.swing.GroupLayout(logFilePanel);
     logFilePanel.setLayout(logFilePanelLayout);
     logFilePanelLayout.setHorizontalGroup(
@@ -385,7 +392,8 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
                 .addComponent(connectBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(disconnectBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
             .addComponent(dataRatePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-            .addComponent(logFilePanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+            .addComponent(logFilePanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+            .addComponent(simulationModeCheckBox, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
           .addGroup(innerPanelLayout.createSequentialGroup()
             .addComponent(dataBitsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
             .addGap(70, 70, 70)
@@ -423,7 +431,9 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
         .addComponent(timeBetweenCommandsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, 47, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
         .addComponent(logFilePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addContainerGap(28, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+        .addComponent(simulationModeCheckBox)
+        .addContainerGap(16, Short.MAX_VALUE))
     );
 
     javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
@@ -522,6 +532,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
   private javax.swing.JPanel parityPanel;
   private javax.swing.JPanel portNamePanel;
   private javax.swing.JButton refreshBtn;
+  private javax.swing.JCheckBox simulationModeCheckBox;
   private javax.swing.JPanel stopbitPanel;
   private javax.swing.JFormattedTextField timeBetweenCommands;
   private javax.swing.JLabel timeBetweenCommandsLabel;

@@ -374,4 +374,24 @@ public interface SixDOFArmControllerInterface {
    * Returns the current logical pose of the arm.
    */
   public ArmPose getCurrentPose();
+
+  /**
+   * Cuts PWM holding torque on all servos after stopping motion.
+   */
+  public void relaxServos();
+
+  /**
+   * Returns {@code true} if simulation mode is enabled (no physical serial required).
+   */
+  public boolean isSimulationMode();
+
+  /**
+   * Enables or disables simulation mode.
+   */
+  public void setSimulationMode(boolean enabled);
+
+  /**
+   * Returns the configured collision detector / arm geometry.
+   */
+  public CollisionDetector getCollisionDetector();
 }

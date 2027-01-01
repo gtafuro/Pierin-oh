@@ -1,28 +1,51 @@
 #include "ROT3U.h"
 #include <Arduino.h>
+#include <EEPROM.h>
 #include <Wire.h>
 #include <math.h>
+#include <stddef.h>
+#include <string.h>
 #include "PCA9685.h"
 
 static PCA9685 driver;
 
-// PCA9685 outputs = 12-bit = 4096 steps
-// 2.5% of 20ms = 0.5ms ; 12.5% of 20ms = 2.5ms
-// 2.5% of 4096 = 102 steps; 12.5% of 4096 = 512 steps
-static PCA9685_ServoEvaluator pwmServo(102, 470); // (-90deg, +90deg)
-
 static const float PI_F = 3.14159265f;
+static const uint32_t EEPROM_MAGIC = 0x5049484FUL; // "PIHO"
+static const uint32_t EEPROM_VERSION = 1;
+static const int EEPROM_ADDR = 0;
+
+struct ArmEepromData {
+  uint32_t magic;
+  uint32_t version;
+  float angles[NUM_OF_SERVOS];
+  uint16_t minPwm[NUM_OF_SERVOS];
+  uint16_t maxPwm[NUM_OF_SERVOS];
+  uint16_t checksum;
+};
+
+static uint16_t computeChecksum(const ArmEepromData& data) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&data);
+  size_t len = offsetof(ArmEepromData, checksum);
+  uint16_t sum = 0xA55A;
+  for (size_t i = 0; i < len; i++) {
+    sum = (uint16_t)((sum << 5) ^ (sum >> 11) ^ bytes[i]);
+  }
+  return sum;
+}
 
 ROT3U::ROT3U()
   : moveStartMs(0),
     moveDurationMs(0),
     lastUpdateMs(0),
     stepDelayMs(DEFAULT_MOVE_DELAY),
-    moving(false) {
+    moving(false),
+    relaxed(true) {
   for (int i = 0; i < NUM_OF_SERVOS; i++) {
     currentAngles[i] = 0.0f;
     startAngles[i] = 0.0f;
     targetAngles[i] = 0.0f;
+    minPwm[i] = DEFAULT_MIN_PWM;
+    maxPwm[i] = DEFAULT_MAX_PWM;
   }
   currentAngles[SERVO_CLAMP] = CLAMP_MIN;
   startAngles[SERVO_CLAMP] = CLAMP_MIN;
@@ -40,15 +63,20 @@ void ROT3U::begin() {
   driver.init(B000000);         // Address pins A5-A0 set to B000000
   driver.setPWMFrequency(50);   // Set frequency to 50Hz
 
-  for (int i = 0; i < NUM_OF_SERVOS; i++) {
-    currentAngles[i] = 0.0f;
-    startAngles[i] = 0.0f;
-    targetAngles[i] = 0.0f;
+  if (!loadState()) {
+    for (int i = 0; i < NUM_OF_SERVOS; i++) {
+      currentAngles[i] = 0.0f;
+      minPwm[i] = DEFAULT_MIN_PWM;
+      maxPwm[i] = DEFAULT_MAX_PWM;
+    }
+    currentAngles[SERVO_CLAMP] = CLAMP_MIN;
   }
-  currentAngles[SERVO_CLAMP] = CLAMP_MIN;
-  startAngles[SERVO_CLAMP] = CLAMP_MIN;
-  targetAngles[SERVO_CLAMP] = CLAMP_MIN;
+  for (int i = 0; i < NUM_OF_SERVOS; i++) {
+    startAngles[i] = currentAngles[i];
+    targetAngles[i] = currentAngles[i];
+  }
   moving = false;
+  relaxed = true;
 }
 
 void ROT3U::moveShoulderVertically(float degrees) {
@@ -87,6 +115,7 @@ void ROT3U::startSingleMove(int channel, float degrees) {
   if (channel < 0 || channel >= NUM_OF_SERVOS) {
     return;
   }
+  relaxed = false;
   for (int i = 0; i < NUM_OF_SERVOS; i++) {
     startAngles[i] = currentAngles[i];
     targetAngles[i] = currentAngles[i];
@@ -107,6 +136,7 @@ void ROT3U::startSingleMove(int channel, float degrees) {
 }
 
 void ROT3U::moveAll(float sh, float sv, float ev, float wr, float wv, float cs) {
+  relaxed = false;
   float requested[NUM_OF_SERVOS];
   requested[SERVO_SHOULDER_X] = clampAngle(SERVO_SHOULDER_X, sh);
   requested[SERVO_SHOULDER_Y] = clampAngle(SERVO_SHOULDER_Y, sv);
@@ -183,8 +213,86 @@ void ROT3U::stop() {
   moving = false;
 }
 
+void ROT3U::relax() {
+  stop();
+  saveState();
+#ifndef DEBUG
+  for (int i = 0; i < NUM_OF_SERVOS; i++) {
+    driver.setChannelOff(i);
+  }
+#endif
+  relaxed = true;
+}
+
+bool ROT3U::setChannelCalibration(int channel, uint16_t minPulse, uint16_t maxPulse) {
+  if (channel < 0 || channel >= NUM_OF_SERVOS) {
+    return false;
+  }
+  if (minPulse < MIN_SAFE_PWM || maxPulse > MAX_SAFE_PWM || minPulse >= maxPulse) {
+    return false;
+  }
+  minPwm[channel] = minPulse;
+  maxPwm[channel] = maxPulse;
+  saveState();
+  return true;
+}
+
+uint16_t ROT3U::getChannelMinPwm(int channel) const {
+  if (channel < 0 || channel >= NUM_OF_SERVOS) {
+    return DEFAULT_MIN_PWM;
+  }
+  return minPwm[channel];
+}
+
+uint16_t ROT3U::getChannelMaxPwm(int channel) const {
+  if (channel < 0 || channel >= NUM_OF_SERVOS) {
+    return DEFAULT_MAX_PWM;
+  }
+  return maxPwm[channel];
+}
+
+void ROT3U::saveState() {
+  ArmEepromData data;
+  memset(&data, 0, sizeof(data));
+  data.magic = EEPROM_MAGIC;
+  data.version = EEPROM_VERSION;
+  for (int i = 0; i < NUM_OF_SERVOS; i++) {
+    data.angles[i] = clampAngle(i, currentAngles[i]);
+    data.minPwm[i] = minPwm[i];
+    data.maxPwm[i] = maxPwm[i];
+  }
+  data.checksum = computeChecksum(data);
+  EEPROM.put(EEPROM_ADDR, data);
+}
+
+bool ROT3U::loadState() {
+  ArmEepromData data;
+  EEPROM.get(EEPROM_ADDR, data);
+  if (data.magic != EEPROM_MAGIC || data.version != EEPROM_VERSION) {
+    return false;
+  }
+  if (data.checksum != computeChecksum(data)) {
+    return false;
+  }
+  for (int i = 0; i < NUM_OF_SERVOS; i++) {
+    currentAngles[i] = clampAngle(i, data.angles[i]);
+    if (data.minPwm[i] >= MIN_SAFE_PWM && data.maxPwm[i] <= MAX_SAFE_PWM && data.minPwm[i] < data.maxPwm[i]) {
+      minPwm[i] = data.minPwm[i];
+      maxPwm[i] = data.maxPwm[i];
+    } else {
+      minPwm[i] = DEFAULT_MIN_PWM;
+      maxPwm[i] = DEFAULT_MAX_PWM;
+    }
+  }
+  return true;
+}
+
 bool ROT3U::isMoving() const {
   return moving;
+}
+
+bool ROT3U::isRelaxed() const {
+  return relaxed;
 }
 
 void ROT3U::setSpeed(int speedPercent) {
@@ -207,6 +315,13 @@ float ROT3U::getCurrentAngle(int channel) const {
   return currentAngles[channel];
 }
 
+uint16_t ROT3U::angleToPwm(int channel, float angle) const {
+  float clamped = clampAngle(channel, angle);
+  float ratio = (clamped - SERVO_MIN_ANGLE) / (SERVO_MAX_ANGLE - SERVO_MIN_ANGLE);
+  float pwm = (float)minPwm[channel] + ratio * (float)(maxPwm[channel] - minPwm[channel]);
+  return (uint16_t)lroundf(pwm);
+}
+
 void ROT3U::applyPwm(int channel, float angle) {
 #ifdef DEBUG
   Serial.print(F("Ch "));
@@ -214,7 +329,7 @@ void ROT3U::applyPwm(int channel, float angle) {
   Serial.print(F(" -> "));
   Serial.println(angle);
 #else
-  driver.setChannelPWM(channel, pwmServo.pwmForAngle(angle));
+  driver.setChannelPWM(channel, angleToPwm(channel, angle));
 #endif
 }
 

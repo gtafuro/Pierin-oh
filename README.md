@@ -38,7 +38,12 @@ The main steps to be quickly up and running are:
 
 ```bash
 mvn clean test package
+# Launch modern FlatLaf GUI
 java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar
+# Or run in headless CLI mode
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --verify "src/main/piho/Hello World.piho"
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --simulate --run "src/main/piho/Hello World.piho"
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --port /dev/ttyUSB0 --baud 115200 --run "src/main/piho/Hello World.piho"
 ```
 
 <img align="right" width="297" height="528" src="images.md/arm-2.jpg" />
@@ -238,7 +243,7 @@ The robotic arm on receiving the commands returns an acknowledgement with the sa
 
 ### Serial protocol
 
-Commands sent over USB serial (9600 baud, 8N1, LF-terminated) follow the format:
+Commands sent over USB serial (`115200` baud, 8N1, LF-terminated) follow the format:
 
 ```text
 <ACTION>[<DEGREES>] [<ID>]\n
@@ -257,7 +262,10 @@ If a line is malformed or the action is unknown, the firmware prints an `ERR ...
 Additional firmware commands supported directly over serial:
 * `MOVE <sh>,<sv>,<ev>,<wr>,<wv>,<cs>` — synchronized non-blocking 6-axis move with cosine ease-in-out
 * `SPEED <1..100>` — adjust servo interpolation speed
-* `STOP` — immediate emergency halt (interrupts active motion mid-sweep)
+* `STOP` — immediate emergency halt (interrupts active motion mid-sweep; also bound to `Esc` and the red **EMERGENCY STOP** button in the GUI)
+* `RELAX` — halts motion, saves current pose to Arduino EEPROM, and turns off PCA9685 PWM holding torque on all servos
+* `CAL <ch>,<minPwm>,<maxPwm>` — per-channel PCA9685 PWM pulse calibration (0..5, persisted in EEPROM)
+* `SAVE` — persists current pose and calibration to Arduino EEPROM
 * `DP` — smooth move to default parked position
 * `TR` — test response (returns `ACK [<ID>]` without moving servos)
 * `MY` / `MQ` — built-in demo routines
@@ -280,6 +288,7 @@ A `.piho` program is a plain-text file with one command per line. Blank lines an
 | `POSE` | Named pose | `HOME` or `PARK` | Move smoothly to a built-in safe pose |
 | `SPEED` | Motion speed | `1` to `100` | Adjust servo interpolation speed |
 | `WAIT` | Delay | `0` to `60000` (ms) | Pause between moves (interruptible via **Stop**) |
+| `RELAX` | Cut holding torque | *(none)* | Save pose to EEPROM and disable PWM torque on all servos |
 | `REPEAT` / `END` | Loop block | `1` to `1000` | Repeat nested commands `N` times |
 
 Example (`src/main/piho/Hello World.piho`):

@@ -72,6 +72,7 @@ public class PierinhoLanguage {
   public static final String ACTION_MOVE = "MOVE";
   public static final String ACTION_REPEAT = "REPEAT";
   public static final String ACTION_END = "END";
+  public static final String ACTION_RELAX = "RELAX";
 
   public static final int WAIT_MIN_MS = 0;
   public static final int WAIT_MAX_MS = 60_000;
@@ -470,6 +471,8 @@ public class PierinhoLanguage {
       armController.setClamp(val);
     } else if (ACTION_SPEED.equals(action)) {
       armController.setSpeed(val);
+    } else if (ACTION_RELAX.equals(action)) {
+      armController.relaxServos();
     } else if (ACTION_POSE.equals(action) || ACTION_MOVE.equals(action)) {
       allowed = armController.moveToPose(inst.getTargetPose());
     } else if (ACTION_WAIT.equals(action)) {
@@ -534,6 +537,8 @@ public class PierinhoLanguage {
         pc = new PierinhoCommand(ACTION_WAIT, WAIT_MIN_MS, WAIT_MAX_MS);
       } else if (ACTION_SPEED.equals(action)) {
         pc = new PierinhoCommand(ACTION_SPEED, SPEED_MIN, SPEED_MAX);
+      } else if (ACTION_RELAX.equals(action)) {
+        pc = new PierinhoCommand(ACTION_RELAX);
       } else {
         retval[COMMAND_AMOUNT] = null;
         retval[COMMAND_ERROR] = ERROR_NO_COMMAND_FOUND;

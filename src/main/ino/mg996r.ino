@@ -12,6 +12,8 @@
 #undef DEBUG
 #undef DEBUG_ADVANCED
 
+#define SERIAL_BAUD_RATE 115200
+
 #define CMD_TEST_RESPONSE "TR"
 #define CMD_SHOULDER_MOVE_HORIZONTALLY "SH"
 #define CMD_SHOULDER_MOVE_VERTICALLY "SV"
@@ -24,6 +26,9 @@
 #define CMD_MOVE_ALL "MOVE"
 #define CMD_SPEED "SPEED"
 #define CMD_STOP "STOP"
+#define CMD_RELAX "RELAX"
+#define CMD_CALIBRATE "CAL"
+#define CMD_SAVE "SAVE"
 #define CMD_MOVE_TO_DEFAULT_POSITION "DP"
 #define CMD_MOVE_YAKULT "MY"
 #define CMD_MOVE_QUEEN "MQ"
@@ -51,6 +56,8 @@ static char id[ID_BUF_SIZE];
 static float deg = 0.0f;
 static float moveTargets[NUM_OF_SERVOS];
 static bool isMoveAllCmd = false;
+static long calParams[3];
+static bool isCalCmd = false;
 
 static char pendingAckId[ID_BUF_SIZE];
 static bool hasPendingAck = false;
@@ -86,7 +93,7 @@ void emitAck(const char* ackId) {
 }
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(SERIAL_BAUD_RATE);
   while (!Serial) {
     ; // wait for serial port to connect. Needed for native USB port only
   }
@@ -107,7 +114,7 @@ void loop() {
     }
   }
 
-  // Always poll serial even while servos are moving (enables instant STOP)
+  // Always poll serial even while servos are moving (enables instant STOP/RELAX)
   while (Serial.available() > 0) {
     int raw = Serial.read();
     if (raw < 0) {
@@ -147,19 +154,22 @@ void loop() {
 }
 
 /*
- * SH <deg>      - Shoulder Horizontal [-90..90]
- * SV <deg>      - Shoulder Vertical [-90..90]
- * EV <deg>      - Elbow Vertical [-90..90]
- * WR <deg>      - Wrist Rotate [-90..90]
- * WV <deg>      - Wrist Vertical [-90..90]
- * CO / CC       - Clamp Open / Close
- * CS <deg>      - Clamp Set [20..90]
- * MOVE a,b,c,d,e,f - Synchronized 6-axis move (SH,SV,EV,WR,WV,CS)
- * SPEED <1..100>- Adjust interpolation speed
- * STOP          - Immediate emergency halt
- * DP            - Smooth move to default parked position
- * TR            - Test response (ping)
- * MY / MQ       - Built-in demo routines
+ * SH <deg>              - Shoulder Horizontal [-90..90]
+ * SV <deg>              - Shoulder Vertical [-90..90]
+ * EV <deg>              - Elbow Vertical [-90..90]
+ * WR <deg>              - Wrist Rotate [-90..90]
+ * WV <deg>              - Wrist Vertical [-90..90]
+ * CO / CC               - Clamp Open / Close
+ * CS <deg>              - Clamp Set [20..90]
+ * MOVE a,b,c,d,e,f      - Synchronized 6-axis move (SH,SV,EV,WR,WV,CS)
+ * SPEED <1..100>        - Adjust interpolation speed
+ * STOP                  - Immediate emergency halt
+ * RELAX                 - Halt, save pose to EEPROM, and cut PWM torque on all servos
+ * CAL <ch>,<min>,<max>  - Calibrate PCA9685 PWM range for channel 0..5 and save to EEPROM
+ * SAVE                  - Save current pose & calibration to EEPROM
+ * DP                    - Smooth move to default parked position
+ * TR                    - Test response (ping)
+ * MY / MQ               - Built-in demo routines
  */
 bool dispatchCommand(bool* immediateAck) {
   *immediateAck = false;
@@ -167,6 +177,28 @@ bool dispatchCommand(bool* immediateAck) {
   if (strcmp(command, CMD_STOP) == 0) {
     arm.stop();
     hasPendingAck = false;
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_RELAX) == 0) {
+    arm.relax();
+    hasPendingAck = false;
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_SAVE) == 0) {
+    arm.saveState();
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_CALIBRATE) == 0 && isCalCmd) {
+    if (!arm.setChannelCalibration((int)calParams[0], (uint16_t)calParams[1], (uint16_t)calParams[2])) {
+      Serial.println(F("ERR invalid CAL parameters."));
+      return false;
+    }
     *immediateAck = true;
     return true;
   }
@@ -242,7 +274,7 @@ static bool parseSignedInt(const char* data, size_t* idx, long* outVal) {
   while (data[i] != '\0' && isDigitChar(data[i])) {
     hasDigits = true;
     acc = acc * 10 + (data[i] - '0');
-    if (acc > 1000) {
+    if (acc > 10000) {
       return false;
     }
     i++;
@@ -255,12 +287,24 @@ static bool parseSignedInt(const char* data, size_t* idx, long* outVal) {
   return true;
 }
 
-/**
- * Parses either:
- *   <ACTION>[<DEGREES>] [<ID>]
- * or:
- *   MOVE <sh>,<sv>,<ev>,<wr>,<wv>,<cs> [<ID>]
- */
+static bool parseCommaSeparatedInts(const char* data, size_t* idx, int count, long* outArr) {
+  for (int k = 0; k < count; k++) {
+    if (!parseSignedInt(data, idx, &outArr[k])) {
+      return false;
+    }
+    if (k < count - 1) {
+      while (data[*idx] != '\0' && isSpaceChar(data[*idx])) {
+        (*idx)++;
+      }
+      if (data[*idx] != CHAR_COMMA) {
+        return false;
+      }
+      (*idx)++;
+    }
+  }
+  return true;
+}
+
 bool parseCommand(const char* data) {
   size_t i = 0;
   size_t cmdLen = 0;
@@ -270,6 +314,7 @@ bool parseCommand(const char* data) {
   id[0] = '\0';
   deg = 0.0f;
   isMoveAllCmd = false;
+  isCalCmd = false;
 
   while (data[i] != '\0' && isSpaceChar(data[i])) {
     i++;
@@ -290,31 +335,22 @@ bool parseCommand(const char* data) {
   }
 
   if (strcmp(command, CMD_MOVE_ALL) == 0) {
-    if (!isSpaceChar(data[i])) {
+    long vals[NUM_OF_SERVOS];
+    if (!isSpaceChar(data[i]) || !parseCommaSeparatedInts(data, &i, NUM_OF_SERVOS, vals)) {
       Serial.println(F("ERR MOVE requires 6 comma-separated angles."));
       return false;
     }
     for (int k = 0; k < NUM_OF_SERVOS; k++) {
-      long val = 0;
-      if (!parseSignedInt(data, &i, &val)) {
-        Serial.println(F("ERR invalid MOVE angle."));
-        return false;
-      }
-      moveTargets[k] = (float)val;
-      if (k < NUM_OF_SERVOS - 1) {
-        while (data[i] != '\0' && isSpaceChar(data[i])) {
-          i++;
-        }
-        if (data[i] != CHAR_COMMA) {
-          Serial.println(F("ERR missing comma in MOVE."));
-          return false;
-        }
-        i++;
-      }
+      moveTargets[k] = (float)vals[k];
     }
     isMoveAllCmd = true;
+  } else if (strcmp(command, CMD_CALIBRATE) == 0) {
+    if (!isSpaceChar(data[i]) || !parseCommaSeparatedInts(data, &i, 3, calParams)) {
+      Serial.println(F("ERR CAL requires ch,minPwm,maxPwm."));
+      return false;
+    }
+    isCalCmd = true;
   } else {
-    // Optional signed degree parameter (with or without leading space for SPEED)
     size_t saved = i;
     if (data[i] == CHAR_MINUS || isDigitChar(data[i])) {
       long parsedDeg = 0;
@@ -333,7 +369,6 @@ bool parseCommand(const char* data) {
     }
   }
 
-  // Expect space + '['
   if (!isSpaceChar(data[i]) || data[i + 1] != ID_OPEN) {
     Serial.println(F("ERR space or open bracket missing."));
     return false;

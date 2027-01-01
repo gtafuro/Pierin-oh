@@ -59,7 +59,7 @@ public class SerialCommunicator implements SerialPortDataListener {
   private volatile SerialPort serialPort = null;
   private volatile String usedPortName = null;
   private int timeOut = 2000;
-  private int dataRate = 9600;
+  private int dataRate = 115200;
   private Parity parity = Parity.None;
   private int dataBit = 8;
   private int stopBit = SerialPort.ONE_STOP_BIT;

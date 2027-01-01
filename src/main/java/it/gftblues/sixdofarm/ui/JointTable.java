@@ -123,13 +123,6 @@ public class JointTable extends JTable {
     );
   }
   
-  void printWidths() {
-    System.out.println("0 - "+getColumnModel().getColumn(0).getPreferredWidth());
-    System.out.println("1 - "+getColumnModel().getColumn(1).getPreferredWidth());
-    System.out.println("2 - "+getColumnModel().getColumn(2).getPreferredWidth());
-    System.out.println("3 - "+getColumnModel().getColumn(3).getPreferredWidth());
-  }
-
   private void recaluclate() {
     TableModel tm = getModel();
     if (tm != null && tm instanceof JointTableModel) {

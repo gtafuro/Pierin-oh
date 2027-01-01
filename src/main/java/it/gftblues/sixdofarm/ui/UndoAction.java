@@ -39,7 +39,6 @@ public class UndoAction extends AbstractAction {
   
   @Override
   public void actionPerformed(ActionEvent e) {
-    System.out.println("undo");
-     manager.undo();
+    manager.undo();
   }
 }

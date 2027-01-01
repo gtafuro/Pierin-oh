@@ -19,12 +19,17 @@ package it.gftblues.sixdofarm.ui;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.ArmPose;
 import it.gftblues.sixdofarm.Dimension;
 import it.gftblues.sixdofarm.controllers.SerialCommunicator;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Desktop;
+import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
@@ -34,8 +39,12 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import javax.swing.AbstractAction;
 import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JOptionPane;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.DefaultCaret;
 import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
@@ -63,11 +72,13 @@ public class SixDOFArmControllerGUI
   final private SixDOFArmControllerInterface armController;
   
   private SixDOFArmControlTab controlTab;
+  private SixDOFArmCartesianTab cartesianTab;
   private SixDOFArmSerialTab serialTab;
   private SixDOFArmGameControllerTab gameControllerTab;
   private SixDOFArmFaceRecognitionTab videoTab;
   private SixDOFArmMathsTab mathsTab;
   private SixDOFArmProgramTab programTab;
+  private JButton emergencyStopBtn;
   
   /**
    * Creates new form ROT6UGUI
@@ -90,6 +101,7 @@ public class SixDOFArmControllerGUI
 
   private void preInitializing() {
     controlTab = new SixDOFArmControlTab(armController);
+    cartesianTab = new SixDOFArmCartesianTab(this, armController);
     serialTab = new SixDOFArmSerialTab(this, armController);
     gameControllerTab = new SixDOFArmGameControllerTab(armController);
     videoTab = new SixDOFArmFaceRecognitionTab(this, armController);
@@ -132,6 +144,13 @@ public class SixDOFArmControllerGUI
     comTimeout.setText(""+armController.getSerialTimeout());*/
     addWindowListener(this);
     setAboutTab();
+    installGlobalEmergencyStopKey();
+    tabbedPane.addTab(
+            "",
+            new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/arm.png")),
+            cartesianTab,
+            SixDOFArmResources.getString("TAB_SIMULATOR_IK")
+    );
     tabbedPane.addFocusListener(new FocusListener() {
       @Override
       public void focusGained(FocusEvent e) {
@@ -182,13 +201,45 @@ public class SixDOFArmControllerGUI
     });
   }
 
+  private void installGlobalEmergencyStopKey() {
+    getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+            .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "EMERGENCY_STOP");
+    getRootPane().getActionMap().put("EMERGENCY_STOP", new AbstractAction() {
+      @Override
+      public void actionPerformed(ActionEvent e) {
+        triggerEmergencyStop();
+      }
+    });
+  }
+
+  public void triggerEmergencyStop() {
+    armController.abortProgram();
+    sendFeedback("EMERGENCY STOP issued.\n");
+  }
+
+  /**
+   * Captures the current logical pose as a {@code MOVE sh,sv,ev,wr,wv,cs}
+   * instruction and appends it to the Program tab editor (Teach &amp; Repeat).
+   */
+  public String recordCurrentPoseToProgram() {
+    ArmPose p = armController.getCurrentPose();
+    String cmd = String.format(
+            "MOVE %d,%d,%d,%d,%d,%d",
+            p.getShoulderHorizontal(),
+            p.getShoulderVertical(),
+            p.getElbowVertical(),
+            p.getWristRotation(),
+            p.getWristVertical(),
+            p.getClamp()
+    );
+    programTab.appendCommand(cmd);
+    return cmd;
+  }
+
   public void enablePad() {
-    programTab.armConnected(armController.isArmConnected());
-    if (armController.isArmConnected()) {
-      enablePad(true);
-    } else {
-      enablePad(false);
-    }
+    boolean active = armController.isArmConnected() || armController.isSimulationMode();
+    programTab.armConnected(active);
+    enablePad(active);
   }
   
   public void enablePad(boolean enable) {
@@ -384,40 +435,48 @@ public class SixDOFArmControllerGUI
     feedbackPane.setPreferredSize(new java.awt.Dimension(165, 508));
     feedbackPane.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
+    emergencyStopBtn = new JButton(SixDOFArmResources.getString("EMERGENCY_STOP_BTN"));
+    emergencyStopBtn.setBackground(new Color(200, 35, 51));
+    emergencyStopBtn.setForeground(Color.WHITE);
+    emergencyStopBtn.setFont(emergencyStopBtn.getFont().deriveFont(Font.BOLD, 11f));
+    emergencyStopBtn.setOpaque(true);
+    emergencyStopBtn.addActionListener(evt -> triggerEmergencyStop());
+    feedbackPane.add(emergencyStopBtn, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 160, 30));
+
     commandLabel.setText("Command:");
     commandLabel.setMaximumSize(new java.awt.Dimension(160, 14));
     commandLabel.setMinimumSize(new java.awt.Dimension(160, 14));
     commandLabel.setPreferredSize(new java.awt.Dimension(160, 14));
-    feedbackPane.add(commandLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    feedbackPane.add(commandLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 36, -1, -1));
 
-    command.setMaximumSize(new java.awt.Dimension(160, 20));
-    command.setMinimumSize(new java.awt.Dimension(160, 20));
-    command.setPreferredSize(new java.awt.Dimension(160, 20));
+    command.setMaximumSize(new java.awt.Dimension(160, 22));
+    command.setMinimumSize(new java.awt.Dimension(160, 22));
+    command.setPreferredSize(new java.awt.Dimension(160, 22));
     command.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         commandActionPerformed(evt);
       }
     });
-    feedbackPane.add(command, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    feedbackPane.add(command, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 54, -1, -1));
 
     feedbackLabel.setText("Feedback:");
     feedbackLabel.setMaximumSize(new java.awt.Dimension(160, 14));
     feedbackLabel.setMinimumSize(new java.awt.Dimension(160, 14));
     feedbackLabel.setPreferredSize(new java.awt.Dimension(160, 14));
-    feedbackPane.add(feedbackLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 58, -1, -1));
+    feedbackPane.add(feedbackLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 84, -1, -1));
 
-    feedbackScroll.setMaximumSize(new java.awt.Dimension(160, 430));
-    feedbackScroll.setMinimumSize(new java.awt.Dimension(160, 430));
-    feedbackScroll.setPreferredSize(new java.awt.Dimension(160, 430));
+    feedbackScroll.setMaximumSize(new java.awt.Dimension(160, 404));
+    feedbackScroll.setMinimumSize(new java.awt.Dimension(160, 404));
+    feedbackScroll.setPreferredSize(new java.awt.Dimension(160, 404));
 
     feedback.setColumns(17);
-    feedback.setRows(24);
+    feedback.setRows(22);
     feedback.setTabSize(2);
-    feedback.setMaximumSize(new java.awt.Dimension(156, 436));
-    feedback.setMinimumSize(new java.awt.Dimension(156, 436));
+    feedback.setMaximumSize(new java.awt.Dimension(156, 404));
+    feedback.setMinimumSize(new java.awt.Dimension(156, 404));
     feedbackScroll.setViewportView(feedback);
 
-    feedbackPane.add(feedbackScroll, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 78, -1, -1));
+    feedbackPane.add(feedbackScroll, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 102, -1, -1));
 
     mainPanel.add(feedbackPane, new org.netbeans.lib.awtextra.AbsoluteConstraints(550, 5, -1, -1));
 
@@ -681,32 +740,50 @@ public class SixDOFArmControllerGUI
 
   @Override
   public void setShoulderVerticalPosition(int deg) {
-    runOnEdt(() -> controlTab.setShoulderVerticalPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setShoulderVerticalPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
   public void setElbowVerticalPosition(int deg) {
-    runOnEdt(() -> controlTab.setElbowVerticalPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setElbowVerticalPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
   public void setWristVerticalPosition(int deg) {
-    runOnEdt(() -> controlTab.setWristVerticalPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setWristVerticalPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
   public void setWristRotationalPosition(int deg) {
-    runOnEdt(() -> controlTab.setWristRotationalPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setWristRotationalPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
   public void setShoulderHorizontalPosition(int deg) {
-    runOnEdt(() -> controlTab.setShoulderHorizontalPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setShoulderHorizontalPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
   public void setClampAperturelPosition(int deg) {
-    runOnEdt(() -> controlTab.setClampAperturelPosition(deg));
+    runOnEdt(() -> {
+      controlTab.setClampAperturelPosition(deg);
+      cartesianTab.refreshFromPose(armController.getCurrentPose());
+    });
   }
 
   @Override
