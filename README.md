@@ -33,8 +33,13 @@ The main steps to be quickly up and running are:
 * assemble all the above stuff as explained below;
 * if you haven't already done so, download and install the latest [Arduino Software (IDE)](https://www.arduino.cc/en/software). They won't get upset if you donate some quid/bucks to them ;)
 * using the Arduino Software, compile and upload  the code you'll find in the /src/main/ino folder of this project;
-* download the latest [Java JDK](https://www.oracle.com/java/technologies/javase-downloads.html). I used version 13.
-* use [Maven](https://maven.apache.org/) or your preferred IDE for compiling the Java code in the /src/main/java folder. I use [Apache NetBeans](https://netbeans.org/).
+* download and install **Java 17 (LTS)** or newer (e.g. [Eclipse Temurin](https://adoptium.net/));
+* use [Maven](https://maven.apache.org/) (`mvn clean test package`) or your preferred IDE to compile and run the Java code in `src/main/java`. OpenCV native libraries are pulled automatically from Maven Central via `org.openpnp:opencv`.
+
+```bash
+mvn clean test package
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar
+```
 
 <img align="right" width="297" height="528" src="images.md/arm-2.jpg" />
 
@@ -105,7 +110,7 @@ Let's compile a list of the parts I used.
       <td><img src="images.md/metal_horn.jpg" alt="Metal horn" /></td>
     </tr>
     <tr>
-      <td><a href="">MG996R Servo Motor</a></td>
+      <td>MG996R Servo Motor</td>
       <td>5</td>
       <td><img src="images.md/MG996R-s.jpg" alt="MG996R Servo Motor" /></td>
     </tr>
@@ -231,4 +236,58 @@ The robotic arm on receiving the commands returns an acknowledgement with the sa
 
 ## Instructions manual
 
-Yet to be done.
+### Serial protocol
+
+Commands sent over USB serial (9600 baud, 8N1, LF-terminated) follow the format:
+
+```text
+<ACTION>[<DEGREES>] [<ID>]\n
+```
+
+When Arduino parses and executes a valid command, it replies with:
+
+```text
+ACK [<ID>]\n
+```
+
+If a line is malformed or the action is unknown, the firmware prints an `ERR ...` diagnostic message and does **not** emit an `ACK`.
+
+Firmware-only helper commands supported directly over serial:
+* `DP` — move to default parked position
+* `TR` — test response (returns `ACK [<ID>]` without moving servos)
+* `MY` / `MQ` — built-in demo routines
+
+### Pierin-oh! scripting language (`.piho`)
+
+A `.piho` program is a plain-text file with one command per line. Blank lines and lines starting with `#` are ignored. Omitting the angle on a joint command defaults to `0` degrees.
+
+| Command | Joint / Action | Parameter range | Description |
+| :--- | :--- | :--- | :--- |
+| `SH` | Shoulder horizontal | `-90` to `90` | Rotate the arm base left/right |
+| `SV` | Shoulder vertical | `-90` to `90` | Pitch the shoulder forward/backward |
+| `EV` | Elbow vertical | `-90` to `90` | Pitch the elbow forward/backward |
+| `WR` | Wrist rotate | `-90` to `90` | Roll the wrist clockwise/counterclockwise |
+| `WV` | Wrist vertical | `-90` to `90` | Pitch the wrist forward/backward |
+| `CO` | Clamp open | *(none)* | Open the clamp (`20°`) |
+| `CC` | Clamp close | *(none)* | Close the clamp (`90°`) |
+| `CS` | Clamp set | `20` to `90` | Set clamp aperture to a specific angle |
+
+Example (`src/main/piho/Hello World.piho`):
+
+```text
+# Move shoulder to center/upright and bend elbow to 90 degrees
+SH
+SV
+EV90
+```
+
+In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo).
+
+### Configuration and logs
+
+* Configuration is stored in plain-text Java properties format at `~/Pierin-oh.conf.properties`.
+* Activity and command-acknowledgement logs are written to `~/Pierin-oh.log` (customizable in the **Serial Ports** tab).
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.

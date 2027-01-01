@@ -36,6 +36,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import javax.swing.text.DefaultCaret;
 import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
 import java.awt.KeyboardFocusManager;
@@ -458,37 +459,45 @@ public class SixDOFArmControllerGUI
     return new Dimension(0, 0);
   }
 
+  private static void runOnEdt(Runnable action) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      action.run();
+    } else {
+      SwingUtilities.invokeLater(action);
+    }
+  }
+
   @Override
   public void sendFeedback(String message) {
-    feedback.append(message);
+    runOnEdt(() -> feedback.append(message));
   }
 
   @Override
   public void showError(String error) {
-    JOptionPane.showMessageDialog(this,
+    runOnEdt(() -> JOptionPane.showMessageDialog(this,
               SixDOFArmResources.getString(error),
               "Error",
               JOptionPane.ERROR_MESSAGE
-    );
+    ));
   }
   
   @Override
   public void showMessage(String message) {
-    JOptionPane.showMessageDialog(this,
+    runOnEdt(() -> JOptionPane.showMessageDialog(this,
               SixDOFArmResources.getString(message),
               "Information",
               JOptionPane.INFORMATION_MESSAGE
-    );
+    ));
   }
   
   @Override
   public void showWarningMessage(String xostrMessage) {
-    JOptionPane.showMessageDialog( 
-            null,
+    runOnEdt(() -> JOptionPane.showMessageDialog( 
+            this,
             SixDOFArmResources.getString(xostrMessage),
             SixDOFArmResources.getString("WARNING_CAPTION"),
             JOptionPane.WARNING_MESSAGE
-    );
+    ));
   }
 
   @Override
@@ -578,12 +587,12 @@ public class SixDOFArmControllerGUI
 
   @Override
   public void setVideoFrame(BufferedImage frame) {
-    videoTab.setVideoFrame(frame);
+    runOnEdt(() -> videoTab.setVideoFrame(frame));
   }
 
   @Override
   public void videoHasStopped() {
-    videoTab.videoHasStopped();
+    runOnEdt(() -> videoTab.videoHasStopped());
   }
 
   @Override
@@ -667,37 +676,37 @@ public class SixDOFArmControllerGUI
   }
 
   public static Double getDouble(double value) {
-    return Double.valueOf(String.format("%.3f", value));
+    return Math.round(value * 1000.0d) / 1000.0d;
   }
 
   @Override
   public void setShoulderVerticalPosition(int deg) {
-    controlTab.setShoulderVerticalPosition(deg);
+    runOnEdt(() -> controlTab.setShoulderVerticalPosition(deg));
   }
 
   @Override
   public void setElbowVerticalPosition(int deg) {
-    controlTab.setElbowVerticalPosition(deg);
+    runOnEdt(() -> controlTab.setElbowVerticalPosition(deg));
   }
 
   @Override
   public void setWristVerticalPosition(int deg) {
-    controlTab.setWristVerticalPosition(deg);
+    runOnEdt(() -> controlTab.setWristVerticalPosition(deg));
   }
 
   @Override
   public void setWristRotationalPosition(int deg) {
-    controlTab.setWristRotationalPosition(deg);
+    runOnEdt(() -> controlTab.setWristRotationalPosition(deg));
   }
 
   @Override
   public void setShoulderHorizontalPosition(int deg) {
-    controlTab.setShoulderHorizontalPosition(deg);
+    runOnEdt(() -> controlTab.setShoulderHorizontalPosition(deg));
   }
 
   @Override
   public void setClampAperturelPosition(int deg) {
-    controlTab.setClampAperturelPosition(deg);
+    runOnEdt(() -> controlTab.setClampAperturelPosition(deg));
   }
 
   @Override
@@ -746,11 +755,11 @@ public class SixDOFArmControllerGUI
   
   @Override
   public void notifyProgramMessage(Level level, String message) {
-    programTab.notifyProgramMessage(level, message);
+    runOnEdt(() -> programTab.notifyProgramMessage(level, message));
   }
 
   @Override
   public void notifyProgramMessage(Level level, String message, Object param) {
-    programTab.notifyProgramMessage(level, message, param);
+    runOnEdt(() -> programTab.notifyProgramMessage(level, message, param));
   }
 }

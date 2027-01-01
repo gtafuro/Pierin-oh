@@ -6,3 +6,9 @@ lbpcascade_frontalface.xml.1
 lbpcascade_frontalface.xml.1.lck
 lbpcascade_frontalface.xml.lck
 program path
+*.log
+*.log.lck
+.idea/
+*.iml
+.vscode/
+.DS_Store

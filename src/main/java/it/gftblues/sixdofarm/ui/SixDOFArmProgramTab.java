@@ -189,7 +189,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
       }
     });
 
-    programPathLabel.setText("program path");
+    programPathLabel.setText("");
 
     verifyBtn.setText(bundle.getString("TAB_PROGRAM_VERIFY_BTN")); // NOI18N
     verifyBtn.setActionCommand(bundle.getString("TAB_PROGRAM_VERIFY_BTN")); // NOI18N
@@ -428,9 +428,9 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     fc.setDialogTitle(SixDOFArmResources.getString("PIERINHO_FILE_SELECTION"));
     fc.setFileFilter(filter);
     boolean proceed;
-    String filename = programLabel.getText();
+    String filename = programPathLabel.getText();
     
-    if (filename.length() > 0) {
+    if (filename != null && !filename.isBlank()) {
       dir = new File(FileUtils.expandFileName(filename));
       if (dir.exists()) {
         fc.setCurrentDirectory(dir);
@@ -489,6 +489,13 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   private void saveProgram() {
     String filename = programPathLabel.getText();
+    if (filename == null || filename.isBlank()) {
+      filename = selectFileToSave();
+      if (filename == null || filename.isBlank()) {
+        return;
+      }
+      programPathLabel.setText(filename);
+    }
     if (filename.length() > 0) {
       FileWriter fr;
       try {
@@ -591,7 +598,7 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   @Override
   public void undoableEditHappened(UndoableEditEvent e) {
-    throw new UnsupportedOperationException("Not supported yet.");
+    undoManager.addEdit(e.getEdit());
   }
 
   public void armConnected(boolean connected) {
@@ -608,10 +615,11 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   @Override
   public boolean postProcessKeyEvent(KeyEvent e) {
+    if (e.getID() != KeyEvent.KEY_PRESSED || !e.isControlDown()) {
+      return false;
+    }
     switch (e.getKeyCode()) {
       case KeyEvent.VK_O:
-        Component comp = gui.getFocusOwner();
-        System.out.println(comp);
         showLoadProgramDlg();
         return true;    //halt further processing
       case KeyEvent.VK_S:
@@ -627,38 +635,39 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   }
 
    /**
-     * Log a message, with one object parameter.
-     * <p>
-     * If the logger is currently enabled for the given message
-     * level then a corresponding LogRecord is created and forwarded
-     * to all the registered output Handler objects.
+     * Appends a localized message to the program output area.
      *
      * @param   level   One of the message level identifiers, e.g., SEVERE
-     * @param   message     The string message (or a key in the message catalog)
+     * @param   message The string message (or a key in the message catalog)
      */
    public void notifyProgramMessage(Level level, String message) {
-    outputTextArea.append(SixDOFArmResources.getString(message));
+    String text = SixDOFArmResources.getString(message);
+    if (level == Level.SEVERE) {
+      outputTextArea.append("[ERROR] " + text);
+    } else {
+      outputTextArea.append(text);
+    }
+    if (!text.endsWith("\n")) {
+      outputTextArea.append("\n");
+    }
   }
 
    /**
-     * Log a message, with one object parameter.
-     * <p>
-     * If the logger is currently enabled for the given message
-     * level then a corresponding LogRecord is created and forwarded
-     * to all the registered output Handler objects.
+     * Appends a formatted localized message to the program output area.
      *
-     * @param   level   One of the message level identifiers, e.g., SEVERE
-     * @param   message     The string message (or a key in the message catalog)
-     * @param arguments object(s) to format
+     * @param   level     One of the message level identifiers, e.g., SEVERE
+     * @param   message   The string message (or a key in the message catalog)
+     * @param   arguments object(s) to format
      */
   public void notifyProgramMessage(Level level, String message, Object ... arguments) {
-    message = MessageFormat.format(SixDOFArmResources.getString(message), arguments);
+    String formatted = MessageFormat.format(SixDOFArmResources.getString(message), arguments);
     if (level == Level.SEVERE) {
-      outputTextArea.append("<html color=\"red\">"+message+"</html>");
-    } else if (level == Level.SEVERE) {
-      outputTextArea.append("<html color=\"red\">"+message+"</html>");
+      outputTextArea.append("[ERROR] " + formatted);
     } else {
-      outputTextArea.append(message);
+      outputTextArea.append(formatted);
+    }
+    if (!formatted.endsWith("\n")) {
+      outputTextArea.append("\n");
     }
   }
 }

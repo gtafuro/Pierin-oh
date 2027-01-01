@@ -123,8 +123,9 @@ public class JointTableModel extends DefaultTableModel {
     double mass = getDoubleValue(getValueAt(0, 1));
     double length = getDoubleValue(getValueAt(1, 1));
     double torque = getDoubleValue(getValueAt(2, 2));
-    this.setValueAt(mass*gravity*length, 2, 1);
-    this.setValueAt(torque/(gravity*length), 0, 2);
+    this.setValueAt(mass * gravity * length, 2, 1);
+    double denominator = gravity * length;
+    this.setValueAt(denominator > 0.0d ? (torque / denominator) : 0.0d, 0, 2);
   }
   
   static private double getDoubleValue(Object val) {
@@ -148,9 +149,13 @@ public class JointTableModel extends DefaultTableModel {
 
   @Override
   public void setValueAt(Object aValue, int row, int column) {
-    if (aValue != null && aValue instanceof Double) {
-      String val = String.format("%.2f", (Double)aValue);
-      aValue = Double.valueOf(val);
+    if (aValue instanceof Double) {
+      double d = (Double) aValue;
+      if (Double.isFinite(d)) {
+        aValue = Math.round(d * 100.0d) / 100.0d;
+      } else {
+        aValue = 0.0d;
+      }
     }
     super.setValueAt(aValue, row, column);
   }

@@ -1,0 +1,77 @@
+package it.gftblues.sixdofarm;
+
+/**
+ * Copyright 2020 Gabriele Tafuro
+ * 
+ * This file is part of Pierin-oh!.
+ *
+ * Pierin-oh! is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ *  Pierin-oh! is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import java.util.Properties;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * JUnit 5 tests for {@link SixDOFArmConfiguration}.
+ */
+public class SixDOFArmConfigurationTest {
+
+  @Test
+  public void testPropertiesRoundTrip() {
+    SixDOFArmConfiguration original = new SixDOFArmConfiguration();
+    original.setGravity(3.721d);
+    original.setBaseHeight(0.15d);
+    original.setShoulderLength(0.12d);
+    original.setElbowLength(0.11d);
+    original.setClampLength(0.16d);
+    original.setTimeBetweenCommands(250);
+    original.setLogFilePathname("/tmp/pierin-oh.log");
+    original.setOpencvClassifierPathname("/tmp/cascade.xml");
+
+    Properties props = original.toProperties();
+    SixDOFArmConfiguration restored = SixDOFArmConfiguration.fromProperties(props);
+
+    assertEquals(3.721d, restored.getGravity(), 1e-6);
+    assertEquals(0.15d, restored.getBaseHeight(), 1e-6);
+    assertEquals(0.12d, restored.getShoulderLength(), 1e-6);
+    assertEquals(0.11d, restored.getElbowLength(), 1e-6);
+    assertEquals(0.16d, restored.getClampLength(), 1e-6);
+    assertEquals(250, restored.getTimeBetweenCommands());
+    assertEquals("/tmp/pierin-oh.log", restored.getLogFilePathname());
+    assertEquals("/tmp/cascade.xml", restored.getOpencvClassifierPathname());
+  }
+
+  @Test
+  public void testCopyConstructorCopiesAllFields() {
+    SixDOFArmConfiguration original = new SixDOFArmConfiguration();
+    original.setTimeBetweenCommands(150);
+    original.setLogFilePathname("/var/tmp/arm.log");
+
+    SixDOFArmConfiguration copy = new SixDOFArmConfiguration(original);
+    assertEquals(150, copy.getTimeBetweenCommands());
+    assertEquals("/var/tmp/arm.log", copy.getLogFilePathname());
+  }
+
+  @Test
+  public void testMalformedPropertiesFallbackToDefaults() {
+    Properties props = new Properties();
+    props.setProperty("gravity", "not-a-number");
+    props.setProperty("timeBetweenCommands", "invalid");
+
+    SixDOFArmConfiguration conf = SixDOFArmConfiguration.fromProperties(props);
+    assertEquals(SixDOFArmConfiguration.EARTH_GRAVITY, conf.getGravity(), 1e-6);
+    assertEquals(SixDOFArmConfiguration.DEFAULT_TIME_BETWEEN_COMMANDS, conf.getTimeBetweenCommands());
+  }
+}

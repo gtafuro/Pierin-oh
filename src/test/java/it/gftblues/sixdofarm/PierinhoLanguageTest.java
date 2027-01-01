@@ -1,9 +1,23 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package it.gftblues.sixdofarm;
+
+/**
+ * Copyright 2020 Gabriele Tafuro
+ * 
+ * This file is part of Pierin-oh!.
+ *
+ * Pierin-oh! is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ *  Pierin-oh! is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
 import it.gftblues.sixdofarm.joints.Clamp;
 import it.gftblues.sixdofarm.joints.Elbow;
@@ -11,166 +25,115 @@ import it.gftblues.sixdofarm.joints.Shoulder;
 import it.gftblues.sixdofarm.joints.Wrist;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * JUnit Test for {@code PierinhoLanguage}
- * @author Gabriele Tafuro
+ * JUnit 5 tests for {@link PierinhoLanguage}.
  */
 public class PierinhoLanguageTest {
 
   private static final String ACTION_1 = "SV";
   private static final String AMOUNT_1 = "23";
-  private static final String COMMAND_1 = ACTION_1+AMOUNT_1;
-  
-  public PierinhoLanguageTest() {
-  }
-  
-  @BeforeAll
-  public static void setUpClass() {
-  }
-  
-  @AfterAll
-  public static void tearDownClass() {
-  }
-  
-  @BeforeEach
-  public void setUp() {
-  }
-  
-  @AfterEach
-  public void tearDown() {
-  }
+  private static final String COMMAND_1 = ACTION_1 + AMOUNT_1;
 
-  /**
-   * Test of run method, of class PierinhoLanguage.
-   */
   @Test
-  public void testRun() {
-    System.out.println("run");
-    String filename = "";
+  public void testRunWithoutControllerDoesNotThrow() {
     PierinhoLanguage instance = new PierinhoLanguage();
-    instance.run(filename);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
+    assertDoesNotThrow(() -> instance.run(""));
   }
 
-  /**
-   * Test of executeCommand method, of class PierinhoLanguage.
-   */
   @Test
-  public void testExecuteCommand() {
-    System.out.println("executeCommand");
-    String command = COMMAND_1;
-    int line = 0;
+  public void testExecuteCommandWithoutControllerReturnsFalse() {
     PierinhoLanguage instance = new PierinhoLanguage();
-    boolean expResult = false;
-    boolean result = instance.executeCommand(command, line);
-    assertEquals(expResult, result);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
+    assertFalse(instance.executeCommand(COMMAND_1, 0));
   }
 
-  /**
-   * Test of getValidCommand method, of class PierinhoLanguage.
-   */
   @Test
-  public void testGetValidCommand() {
-    System.out.println("getValidCommand");
-    String command = COMMAND_1;
-    String[] expResult = {ACTION_1, AMOUNT_1, null};
-    String[] result = PierinhoLanguage.getValidCommand(command);
-    assertArrayEquals(expResult, result);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
+  public void testGetValidCommandStandardAndNegative() {
+    assertArrayEquals(
+            new String[]{"SV", "23", null},
+            PierinhoLanguage.getValidCommand("SV23")
+    );
+    assertArrayEquals(
+            new String[]{"WR", "-90", null},
+            PierinhoLanguage.getValidCommand("  wr-90  ")
+    );
+    assertArrayEquals(
+            new String[]{"SH", "0", null},
+            PierinhoLanguage.getValidCommand("SH")
+    );
+    assertArrayEquals(
+            new String[]{"CO", "0", null},
+            PierinhoLanguage.getValidCommand("CO")
+    );
+    assertArrayEquals(
+            new String[]{"CS", "70", null},
+            PierinhoLanguage.getValidCommand("CS70")
+    );
   }
 
-  /**
-   * Test of getCommandList method, of class PierinhoLanguage.
-   */
   @Test
-  public void testGetCommandList() {
-    System.out.println("getCommandList");
-    Map<String, PierinhoCommand> commands = new HashMap<>();
-    addCommands(commands, new Shoulder().getCommands());
-    addCommands(commands, new Elbow().getCommands());
-    addCommands(commands, new Wrist().getCommands());
-    addCommands(commands, new Clamp().getCommands());
+  public void testGetValidCommandRejectsInvalidSyntax() {
+    String[] digitsOnly = PierinhoLanguage.getValidCommand("12345");
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, digitsOnly[PierinhoLanguage.COMMAND_ERROR]);
 
-    boolean complete = true;
-        
-    String[] result = PierinhoLanguage.getCommandList();
-    
-    for (int i = 0; i < result.length; i++) {
-      if (!commands.containsKey(result[i])) {
-        complete = false;
-        break;
-      }
-    }
-    
-    List<String> keys = Arrays.asList(result);
-    if (complete) {
-      Set<String> cmdKeys = commands.keySet();
-      Iterator iter = cmdKeys.iterator();
-      String elem;
-      while(iter.hasNext()) {
-        elem = (String)iter.next();
-        if (!keys.contains(elem)) {
-          complete = false;
-          break;
-        }
-      }
-    }
+    String[] empty = PierinhoLanguage.getValidCommand("   ");
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, empty[PierinhoLanguage.COMMAND_ERROR]);
 
-    boolean expResult = true;
-    assertEquals(expResult, complete);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
-  }
-  
-  void addCommands(
-          Map<String, PierinhoCommand> to, 
-          Map<String, PierinhoCommand> from
-  ) {
-    from.forEach((key, value) -> {
-      to.put(key, value);
-    });
+    String[] nullCmd = PierinhoLanguage.getValidCommand(null);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, nullCmd[PierinhoLanguage.COMMAND_ERROR]);
+
+    String[] garbageMiddle = PierinhoLanguage.getValidCommand("SVabc20");
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, garbageMiddle[PierinhoLanguage.COMMAND_ERROR]);
+
+    String[] unknownAction = PierinhoLanguage.getValidCommand("ZZ10");
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, unknownAction[PierinhoLanguage.COMMAND_ERROR]);
   }
 
-  /**
-   * Test of getCommand method, of class PierinhoLanguage.
-   */
+  @Test
+  public void testGetValidCommandRejectsInvalidParameters() {
+    String[] unexpected = PierinhoLanguage.getValidCommand("CO10");
+    assertEquals(PierinhoLanguage.ERROR_UNEXPECTED_VALUE, unexpected[PierinhoLanguage.COMMAND_ERROR]);
+
+    String[] outOfRangeHigh = PierinhoLanguage.getValidCommand("SV95");
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, outOfRangeHigh[PierinhoLanguage.COMMAND_ERROR]);
+
+    String[] outOfRangeLow = PierinhoLanguage.getValidCommand("CS10");
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, outOfRangeLow[PierinhoLanguage.COMMAND_ERROR]);
+
+    String[] overflow = PierinhoLanguage.getValidCommand("SV999999999999999");
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, overflow[PierinhoLanguage.COMMAND_ERROR]);
+  }
+
+  @Test
+  public void testGetCommandListMatchesAllJointCommands() {
+    Map<String, PierinhoCommand> expected = new HashMap<>();
+    expected.putAll(new Shoulder().getCommands());
+    expected.putAll(new Elbow().getCommands());
+    expected.putAll(new Wrist().getCommands());
+    expected.putAll(new Clamp().getCommands());
+
+    Set<String> actual = new HashSet<>(Arrays.asList(PierinhoLanguage.getCommandList()));
+    assertEquals(expected.keySet(), actual);
+  }
+
   @Test
   public void testGetCommand() {
-    System.out.println("getCommand");
-    String action = ACTION_1;
     PierinhoCommand expResult = new PierinhoCommand(ACTION_1, -90, 90);
-    PierinhoCommand result = PierinhoLanguage.getCommand(action);
-    assertEquals(expResult, result);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
+    assertEquals(expResult, PierinhoLanguage.getCommand(ACTION_1));
+    assertEquals(expResult, PierinhoLanguage.getCommand("sv"));
+    assertNull(PierinhoLanguage.getCommand(null));
   }
 
-  /**
-   * Test of isComment method, of class PierinhoLanguage.
-   */
   @Test
   public void testIsComment() {
-    System.out.println("isComment");
-    String command = "#";
-    boolean expResult = true;
-    boolean result = PierinhoLanguage.isComment(command);
-    assertEquals(expResult, result);
-    // TODO review the generated test code and remove the default call to fail.
-//    fail("The test case is a prototype.");
+    assertTrue(PierinhoLanguage.isComment("#"));
+    assertTrue(PierinhoLanguage.isComment("   # indented comment"));
+    assertFalse(PierinhoLanguage.isComment("SV20 # inline"));
+    assertFalse(PierinhoLanguage.isComment(null));
   }
 }
