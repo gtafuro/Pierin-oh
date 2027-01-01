@@ -587,12 +587,12 @@ public class SixDOFArmControllerGUI
 
   @Override
   public void setVideoFrame(BufferedImage frame) {
-    runOnEdt(() -> videoTab.setVideoFrame(frame));
+    videoTab.setVideoFrame(frame);
   }
 
   @Override
   public void videoHasStopped() {
-    runOnEdt(() -> videoTab.videoHasStopped());
+    videoTab.videoHasStopped();
   }
 
   @Override

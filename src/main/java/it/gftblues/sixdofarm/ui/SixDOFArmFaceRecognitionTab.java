@@ -21,10 +21,10 @@ package it.gftblues.sixdofarm.ui;
 
 import it.gftblues.utils.FileUtils;
 import it.gftblues.utils.ValidFilename;
-import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.imageio.ImageIO;
@@ -54,6 +54,7 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
   final private SixDOFArmControllerInterface armController;
 
   private boolean useFaceRecognition = false;
+  private BufferedImage noVideoImage = null;
 
   /**
    * Creates new form SixDOFArmVideoTab
@@ -76,6 +77,14 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
   }
 
   private void preInitializing() {
+    URL res = SixDOFArmControllerGUI.class.getResource(NO_VIDEO_BACKGROUND);
+    if (res != null) {
+      try {
+        noVideoImage = ImageIO.read(res);
+      } catch (IOException ex) {
+        Logger.getLogger(SixDOFArmFaceRecognitionTab.class.getName()).log(Level.WARNING, null, ex);
+      }
+    }
   }
 
   private void postInitializing() {
@@ -120,7 +129,7 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
   private void initComponents() {
 
     innerTab = new javax.swing.JPanel();
-    videoLabel = new javax.swing.JLabel();
+    videoCanvas = new VideoCanvas();
     videoControlPanel = new javax.swing.JPanel();
     classifierFilenameLabel = new javax.swing.JLabel();
     classifierFilename = new ValidFilename();
@@ -131,9 +140,9 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
     innerTab.setMinimumSize(new java.awt.Dimension(535, 462));
     innerTab.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
-    videoLabel.setMinimumSize(new java.awt.Dimension(160, 120));
-    videoLabel.setPreferredSize(new java.awt.Dimension(VIDEO_WIDTH, VIDEO_HEIGHT));
-    innerTab.add(videoLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(10, 11, 515, -1));
+    videoCanvas.setMinimumSize(new java.awt.Dimension(160, 120));
+    videoCanvas.setPreferredSize(new java.awt.Dimension(VIDEO_WIDTH, VIDEO_HEIGHT));
+    innerTab.add(videoCanvas, new org.netbeans.lib.awtextra.AbsoluteConstraints(10, 11, VIDEO_WIDTH, VIDEO_HEIGHT));
 
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
     classifierFilenameLabel.setText(bundle.getString("TAB_VIDEO_CLASSIFIER")); // NOI18N
@@ -196,7 +205,8 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
   private void selectBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_selectBtnActionPerformed
     FileNameExtensionFilter filter = new FileNameExtensionFilter(
       SixDOFArmResources.getString("CLASSIFIER_FILE_DESCRIPTION"),
-      SixDOFArmResources.getString("CLASSIFIER_FILE_EXTENSION")
+      SixDOFArmResources.getString("CLASSIFIER_FILE_EXTENSION"),
+      "onnx"
     );
     File file;
     File dir;
@@ -221,7 +231,7 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
         } else {
           proceed = false;
           gui.showError(String.format(
-            "ERROR_FILE_DOES_NOT_EXIST",
+            SixDOFArmResources.getString("ERROR_FILE_DOES_NOT_EXIST"),
             file.getAbsolutePath()));
       }
       if (proceed) {
@@ -248,30 +258,18 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
   private javax.swing.JButton playStopBtn;
   private javax.swing.JButton selectBtn;
   private javax.swing.JPanel videoControlPanel;
-  private javax.swing.JLabel videoLabel;
+  private VideoCanvas videoCanvas;
   // End of variables declaration//GEN-END:variables
 
   public void setVideoFrame(BufferedImage frame) {
-    if (videoLabel != null) {
-      Image outputImage = frame.getScaledInstance(
-              VIDEO_WIDTH, 
-              VIDEO_HEIGHT, 
-              Image.SCALE_DEFAULT
-      );
-      ImageIcon image = new ImageIcon(outputImage);
-      videoLabel.setIcon(image);
-      videoLabel.repaint();
+    if (videoCanvas != null) {
+      videoCanvas.setFrame(frame);
     }
   }
 
   public void videoHasStopped() {
-    try {
-      BufferedImage img = ImageIO.read(SixDOFArmControllerGUI.class.getResource(
-              NO_VIDEO_BACKGROUND
-      ));
-      setVideoFrame(img);
-    } catch (IOException ex) {
-      Logger.getLogger(SixDOFArmControllerGUI.class.getName()).log(Level.SEVERE, null, ex);
+    if (videoCanvas != null) {
+      videoCanvas.setFrame(noVideoImage);
     }
   }
 
