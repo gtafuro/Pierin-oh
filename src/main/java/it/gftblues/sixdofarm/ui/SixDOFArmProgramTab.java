@@ -663,4 +663,9 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
       outputTextArea.append("\n");
     }
   }
+
+  public void setProgramText(String code) {
+    program.setText(code != null ? code : "");
+    program.setCaretPosition(0);
+  }
 }

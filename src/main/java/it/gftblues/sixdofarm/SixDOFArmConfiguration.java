@@ -100,6 +100,10 @@ public class SixDOFArmConfiguration {
   private int windowHeight = 680;
   private int lastSelectedTab = 1;
 
+  private String geminiCliPath = "";
+  private String geminiModel = "";
+  private String workspaceCalibration = "";
+
   private ArmPose lastKnownPose = ArmPose.PARK;
   private final Map<String, JointCalibration> calibrations = createDefaultCalibrations();
 
@@ -174,6 +178,10 @@ public class SixDOFArmConfiguration {
     windowHeight = rhs.windowHeight;
     lastSelectedTab = rhs.lastSelectedTab;
 
+    geminiCliPath = rhs.geminiCliPath;
+    geminiModel = rhs.geminiModel;
+    workspaceCalibration = rhs.workspaceCalibration;
+
     lastKnownPose = rhs.lastKnownPose;
 
     calibrations.clear();
@@ -245,6 +253,15 @@ public class SixDOFArmConfiguration {
     props.setProperty("ui.windowWidth", Integer.toString(windowWidth));
     props.setProperty("ui.windowHeight", Integer.toString(windowHeight));
     props.setProperty("ui.lastSelectedTab", Integer.toString(lastSelectedTab));
+    if (geminiCliPath != null) {
+      props.setProperty("ai.geminiCliPath", geminiCliPath);
+    }
+    if (geminiModel != null) {
+      props.setProperty("ai.geminiModel", geminiModel);
+    }
+    if (workspaceCalibration != null) {
+      props.setProperty("vision.workspaceCalibration", workspaceCalibration);
+    }
 
     if (lastKnownPose != null) {
       props.setProperty("lastPose.SH", Integer.toString(lastKnownPose.getShoulderHorizontal()));
@@ -343,6 +360,18 @@ public class SixDOFArmConfiguration {
     conf.setWindowWidth(parseInt(props.getProperty("ui.windowWidth"), conf.windowWidth));
     conf.setWindowHeight(parseInt(props.getProperty("ui.windowHeight"), conf.windowHeight));
     conf.setLastSelectedTab(parseInt(props.getProperty("ui.lastSelectedTab"), conf.lastSelectedTab));
+    String cliPath = props.getProperty("ai.geminiCliPath");
+    if (cliPath != null) {
+      conf.setGeminiCliPath(cliPath);
+    }
+    String model = props.getProperty("ai.geminiModel");
+    if (model != null) {
+      conf.setGeminiModel(model);
+    }
+    String cal = props.getProperty("vision.workspaceCalibration");
+    if (cal != null) {
+      conf.setWorkspaceCalibration(cal);
+    }
 
     ArmPose defPose = conf.getLastKnownPose();
     conf.setLastKnownPose(new ArmPose(
@@ -744,6 +773,30 @@ public class SixDOFArmConfiguration {
     if (lastSelectedTab >= 0) {
       this.lastSelectedTab = lastSelectedTab;
     }
+  }
+
+  public String getGeminiCliPath() {
+    return geminiCliPath;
+  }
+
+  public void setGeminiCliPath(String geminiCliPath) {
+    this.geminiCliPath = geminiCliPath != null ? geminiCliPath.trim() : "";
+  }
+
+  public String getGeminiModel() {
+    return geminiModel;
+  }
+
+  public void setGeminiModel(String geminiModel) {
+    this.geminiModel = geminiModel != null ? geminiModel.trim() : "";
+  }
+
+  public String getWorkspaceCalibration() {
+    return workspaceCalibration;
+  }
+
+  public void setWorkspaceCalibration(String workspaceCalibration) {
+    this.workspaceCalibration = workspaceCalibration != null ? workspaceCalibration.trim() : "";
   }
 
   public ArmPose getLastKnownPose() {

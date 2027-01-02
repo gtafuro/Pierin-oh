@@ -19,8 +19,11 @@ package it.gftblues.sixdofarm;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.ai.GeminiCliAssistant;
 import it.gftblues.sixdofarm.controllers.PointerDevice;
 import it.gftblues.sixdofarm.sensors.SensorRegistry;
+import it.gftblues.sixdofarm.vision.WorkspaceCalibrator;
+import java.awt.image.BufferedImage;
 import java.util.Set;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 
@@ -185,6 +188,52 @@ public interface SixDOFArmControllerInterface {
    * Persists the user's current window dimensions and active tab index.
    */
   public default void updateWindowPreferences(int width, int height, int selectedTab) {
+  }
+
+  /**
+   * Returns a defensive copy of the most recent camera frame, or {@code null}
+   * if no camera frame has been received yet.
+   */
+  public default BufferedImage getLatestCameraFrame() {
+    return null;
+  }
+
+  /**
+   * Returns the active 4-point table-to-pixel calibrator, or {@code null} if uncalibrated.
+   */
+  public default WorkspaceCalibrator getWorkspaceCalibrator() {
+    return null;
+  }
+
+  /**
+   * Sets and persists the 4-point table-to-pixel homography calibrator.
+   */
+  public default void setWorkspaceCalibrator(WorkspaceCalibrator calibrator) {
+  }
+
+  public default String getGeminiCliPath() {
+    return "";
+  }
+
+  public default void setGeminiCliPath(String path) {
+  }
+
+  public default String getGeminiModel() {
+    return "";
+  }
+
+  public default void setGeminiModel(String model) {
+  }
+
+  /**
+   * Generates and deterministically verifies a Pierin-oh! Script 2.0 program
+   * from a natural-language prompt via the local Gemini CLI.
+   */
+  public default GeminiCliAssistant.AssistantResult generateProgramFromPrompt(
+          String instruction,
+          boolean includeCameraSnapshot
+  ) {
+    return new GeminiCliAssistant.AssistantResult(false, "", null, "AI Assistant unavailable.", false);
   }
 
   /**

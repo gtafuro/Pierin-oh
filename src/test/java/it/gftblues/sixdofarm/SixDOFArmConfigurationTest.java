@@ -60,6 +60,9 @@ public class SixDOFArmConfigurationTest {
     original.setWindowWidth(1100);
     original.setWindowHeight(760);
     original.setLastSelectedTab(2);
+    original.setGeminiCliPath("/usr/local/bin/gemini");
+    original.setGeminiModel("gemini-2.5-flash");
+    original.setWorkspaceCalibration("100.00,100.00=-0.0600,0.2900;500.00,100.00=0.0600,0.2900;500.00,300.00=0.0600,0.2400;100.00,300.00=-0.0600,0.2400");
 
     Properties props = original.toProperties();
     SixDOFArmConfiguration restored = SixDOFArmConfiguration.fromProperties(props);
@@ -93,6 +96,9 @@ public class SixDOFArmConfigurationTest {
     assertEquals(1100, restored.getWindowWidth());
     assertEquals(760, restored.getWindowHeight());
     assertEquals(2, restored.getLastSelectedTab());
+    assertEquals("/usr/local/bin/gemini", restored.getGeminiCliPath());
+    assertEquals("gemini-2.5-flash", restored.getGeminiModel());
+    assertEquals(original.getWorkspaceCalibration(), restored.getWorkspaceCalibration());
   }
 
   @Test

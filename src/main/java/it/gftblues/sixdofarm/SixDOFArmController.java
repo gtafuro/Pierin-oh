@@ -20,6 +20,7 @@ package it.gftblues.sixdofarm;
  */
 
 import com.formdev.flatlaf.FlatLightLaf;
+import it.gftblues.sixdofarm.ai.GeminiCliAssistant;
 import it.gftblues.sixdofarm.controllers.FaceRecognitionDevice;
 import it.gftblues.sixdofarm.controllers.FaceRecognitionDeviceListener;
 import it.gftblues.sixdofarm.controllers.GameController;
@@ -32,12 +33,15 @@ import it.gftblues.sixdofarm.joints.Joint;
 import it.gftblues.sixdofarm.joints.Shoulder;
 import it.gftblues.sixdofarm.joints.Wrist;
 import it.gftblues.sixdofarm.sensors.SensorRegistry;
+import it.gftblues.sixdofarm.vision.WorkspaceCalibrator;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerGUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmResources;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,10 +51,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
+import javax.imageio.ImageIO;
 
 /**
  * The {@code SixDOFArmController} coordinates arm state, kinematics, collision
@@ -84,6 +90,9 @@ public class SixDOFArmController
   private final SensorRegistry sensorRegistry;
   private final Dispatcher dispatcher;
   private final ProgramExecutor programExecutor;
+  private final GeminiCliAssistant geminiAssistant;
+  private volatile WorkspaceCalibrator workspaceCalibrator;
+  private final AtomicReference<BufferedImage> latestCameraFrame = new AtomicReference<>(null);
 
   private SixDOFArmConfiguration config;
 
@@ -211,6 +220,10 @@ public class SixDOFArmController
     }
 
     this.programExecutor = new ProgramExecutor(this);
+    this.geminiAssistant = new GeminiCliAssistant();
+    this.geminiAssistant.setConfiguredCliPath(config.getGeminiCliPath());
+    this.geminiAssistant.setModel(config.getGeminiModel());
+    this.workspaceCalibrator = WorkspaceCalibrator.deserialize(config.getWorkspaceCalibration());
   }
 
   private void setLogger() {
@@ -832,6 +845,102 @@ public class SixDOFArmController
   }
 
   @Override
+  public BufferedImage getLatestCameraFrame() {
+    BufferedImage src = latestCameraFrame.get();
+    return copyBufferedImage(src);
+  }
+
+  private static BufferedImage copyBufferedImage(BufferedImage src) {
+    if (src == null) {
+      return null;
+    }
+    BufferedImage copy = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = copy.createGraphics();
+    try {
+      g.drawImage(src, 0, 0, null);
+    } finally {
+      g.dispose();
+    }
+    return copy;
+  }
+
+  @Override
+  public WorkspaceCalibrator getWorkspaceCalibrator() {
+    return workspaceCalibrator;
+  }
+
+  @Override
+  public void setWorkspaceCalibrator(WorkspaceCalibrator calibrator) {
+    this.workspaceCalibrator = calibrator;
+    config.setWorkspaceCalibration(calibrator != null ? calibrator.serialize() : "");
+    persistConfigurationQuietly();
+  }
+
+  @Override
+  public String getGeminiCliPath() {
+    return config.getGeminiCliPath();
+  }
+
+  @Override
+  public void setGeminiCliPath(String path) {
+    config.setGeminiCliPath(path);
+    geminiAssistant.setConfiguredCliPath(path);
+    persistConfigurationQuietly();
+  }
+
+  @Override
+  public String getGeminiModel() {
+    return config.getGeminiModel();
+  }
+
+  @Override
+  public void setGeminiModel(String model) {
+    config.setGeminiModel(model);
+    geminiAssistant.setModel(model);
+    persistConfigurationQuietly();
+  }
+
+  @Override
+  public GeminiCliAssistant.AssistantResult generateProgramFromPrompt(
+          String instruction,
+          boolean includeCameraSnapshot
+  ) {
+    Path snapshotFile = null;
+    int imgW = 0;
+    int imgH = 0;
+    if (includeCameraSnapshot) {
+      BufferedImage frame = getLatestCameraFrame();
+      if (frame != null) {
+        try {
+          Path snapDir = Path.of(System.getProperty("java.io.tmpdir"), "pierinoh-snapshots");
+          Files.createDirectories(snapDir);
+          snapshotFile = snapDir.resolve("camera_snapshot.png");
+          ImageIO.write(frame, "png", snapshotFile.toFile());
+          imgW = frame.getWidth();
+          imgH = frame.getHeight();
+        } catch (IOException ex) {
+          logger.log(Level.WARNING, "Unable to save camera snapshot for AI Assistant", ex);
+          snapshotFile = null;
+        }
+      }
+    }
+
+    ArmPose pose = armState.getPose();
+    double[] xyz = InverseKinematics.forwardKinematics(pose, collisionDetector);
+    return geminiAssistant.generateAndVerify(
+            instruction,
+            pose,
+            xyz,
+            sensorRegistry.getAllReadings(),
+            snapshotFile,
+            imgW,
+            imgH,
+            workspaceCalibrator,
+            this::verifyProgram
+    );
+  }
+
+  @Override
   public boolean isGamepadAxisInverted(String axis) {
     if (axis == null) {
       return false;
@@ -1128,6 +1237,9 @@ public class SixDOFArmController
           Dimension dimension,
           BufferedImage image
   ) {
+    if (image != null) {
+      latestCameraFrame.set(copyBufferedImage(image));
+    }
     if (ui != null && image != null) {
       ui.setVideoFrame(image);
     }
