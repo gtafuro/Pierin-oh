@@ -151,7 +151,10 @@ public final class WorkspaceCalibrator {
       double v = Double.parseDouble(matcher.group(2));
       double z = Double.parseDouble(matcher.group(3));
       double[] xy = pixelToWorld(u, v);
-      String replacement = String.format(Locale.US, "vec3(%.4f, %.4f, %.4f)", xy[0], xy[1], z);
+      double xClean = Math.abs(xy[0]) < 5e-5 ? 0.0d : xy[0];
+      double yClean = Math.abs(xy[1]) < 5e-5 ? 0.0d : xy[1];
+      double zClean = Math.abs(z) < 5e-5 ? 0.0d : z;
+      String replacement = String.format(Locale.US, "vec3(%.4f, %.4f, %.4f)", xClean, yClean, zClean);
       matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
     }
     matcher.appendTail(sb);
