@@ -168,6 +168,20 @@ public interface SixDOFArmControllerInterface {
   }
 
   /**
+   * Configures per-axis inversion for game controller inputs without altering
+   * physical servo calibration.
+   */
+  public default void setGamepadInvertAxis(String axis, boolean inverted) {
+  }
+
+  /**
+   * Returns {@code true} if the specified game controller axis is inverted.
+   */
+  public default boolean isGamepadAxisInverted(String axis) {
+    return false;
+  }
+
+  /**
    * @deprecated Use {@link #areGameControllersEnabled()} instead.
    */
   @Deprecated

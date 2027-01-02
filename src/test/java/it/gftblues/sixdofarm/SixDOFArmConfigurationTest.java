@@ -43,6 +43,12 @@ public class SixDOFArmConfigurationTest {
     original.setVideoCameraIndex(1);
     original.setVideoStreamUrl("http://192.168.1.50:8080/video");
     original.setVideoBridgePort(8899);
+    original.setGamepadInvertSH(true);
+    original.setGamepadInvertSV(true);
+    original.setGamepadInvertEV(false);
+    original.setGamepadInvertWR(true);
+    original.setGamepadInvertWV(false);
+    original.setGamepadInvertClamp(true);
 
     Properties props = original.toProperties();
     SixDOFArmConfiguration restored = SixDOFArmConfiguration.fromProperties(props);
@@ -59,6 +65,12 @@ public class SixDOFArmConfigurationTest {
     assertEquals(1, restored.getVideoCameraIndex());
     assertEquals("http://192.168.1.50:8080/video", restored.getVideoStreamUrl());
     assertEquals(8899, restored.getVideoBridgePort());
+    assertTrue(restored.isGamepadInvertSH());
+    assertTrue(restored.isGamepadInvertSV());
+    assertFalse(restored.isGamepadInvertEV());
+    assertTrue(restored.isGamepadInvertWR());
+    assertFalse(restored.isGamepadInvertWV());
+    assertTrue(restored.isGamepadInvertClamp());
   }
 
   @Test

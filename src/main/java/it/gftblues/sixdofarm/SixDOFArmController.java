@@ -738,6 +738,51 @@ public class SixDOFArmController
   }
 
   @Override
+  public void setGamepadInvertAxis(String axis, boolean inverted) {
+    if (axis == null) {
+      return;
+    }
+    switch (axis.trim().toUpperCase()) {
+      case "SH":
+        config.setGamepadInvertSH(inverted);
+        break;
+      case "SV":
+        config.setGamepadInvertSV(inverted);
+        break;
+      case "EV":
+        config.setGamepadInvertEV(inverted);
+        break;
+      case "WR":
+        config.setGamepadInvertWR(inverted);
+        break;
+      case "WV":
+        config.setGamepadInvertWV(inverted);
+        break;
+      case "CS":
+        config.setGamepadInvertClamp(inverted);
+        break;
+      default:
+        break;
+    }
+  }
+
+  @Override
+  public boolean isGamepadAxisInverted(String axis) {
+    if (axis == null) {
+      return false;
+    }
+    switch (axis.trim().toUpperCase()) {
+      case "SH": return config.isGamepadInvertSH();
+      case "SV": return config.isGamepadInvertSV();
+      case "EV": return config.isGamepadInvertEV();
+      case "WR": return config.isGamepadInvertWR();
+      case "WV": return config.isGamepadInvertWV();
+      case "CS": return config.isGamepadInvertClamp();
+      default: return false;
+    }
+  }
+
+  @Override
   public void notifyUIReady() {
     ui.setSerialPortName(getSerialPortName());
     ui.setSerialDataRate(115200);
@@ -756,6 +801,7 @@ public class SixDOFArmController
             getVideoBridgeUrl()
     );
     ui.setUseFaceRecognition(useFaceRecognition);
+    ui.refreshGameControllers();
 
     ui.setGravity(config.getGravity());
     ui.setClampLength(config.getClampLength());
@@ -911,33 +957,40 @@ public class SixDOFArmController
     lastAnalogEventMs.put(component, millis);
 
     ArmPose pose = armState.getPose();
+    int shSign = config.isGamepadInvertSH() ? -1 : 1;
+    int svSign = config.isGamepadInvertSV() ? -1 : 1;
+    int evSign = config.isGamepadInvertEV() ? -1 : 1;
+    int wrSign = config.isGamepadInvertWR() ? -1 : 1;
+    int wvSign = config.isGamepadInvertWV() ? -1 : 1;
+
     if (GameController.COMPONENT_INC_SH.equals(component)) {
-      int next = clampServo(pose.getShoulderHorizontal() + Math.round(value));
+      int next = clampServo(pose.getShoulderHorizontal() + shSign * Math.round(value));
       if (next != pose.getShoulderHorizontal()) {
         moveShoulderHorizontally(next, true);
       }
     } else if (GameController.COMPONENT_INC_SV.equals(component)) {
-      int next = clampServo(pose.getShoulderVertical() + Math.round(value));
+      int next = clampServo(pose.getShoulderVertical() + svSign * Math.round(value));
       if (next != pose.getShoulderVertical()) {
         moveShoulderVertically(next, true);
       }
     } else if (GameController.COMPONENT_INC_EV.equals(component)) {
-      int next = clampServo(pose.getElbowVertical() + Math.round(value));
+      int next = clampServo(pose.getElbowVertical() + evSign * Math.round(value));
       if (next != pose.getElbowVertical()) {
         moveElbowVertically(next, true);
       }
     } else if (GameController.COMPONENT_INC_WR.equals(component)) {
-      int next = clampServo(pose.getWristRotation() + Math.round(value));
+      int next = clampServo(pose.getWristRotation() + wrSign * Math.round(value));
       if (next != pose.getWristRotation()) {
         rotateWrist(next, true);
       }
     } else if (GameController.COMPONENT_INC_WV.equals(component)) {
-      int next = clampServo(pose.getWristVertical() + Math.round(value));
+      int next = clampServo(pose.getWristVertical() + wvSign * Math.round(value));
       if (next != pose.getWristVertical()) {
         moveWristVertically(next, true);
       }
     } else if (GameController.COMPONENT_SLIDER.equals(component)) {
-      int clamp = Math.round(value * 70.0f) + 20;
+      float adjusted = config.isGamepadInvertClamp() ? (1.0f - value) : value;
+      int clamp = Math.round(adjusted * 70.0f) + 20;
       clamp = Math.max(Clamp.MIN, Math.min(Clamp.MAX, clamp));
       if (Math.abs(clamp - oldGameControllerClamp) > 2) {
         oldGameControllerClamp = clamp;
@@ -947,18 +1000,18 @@ public class SixDOFArmController
       int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
       if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerX) > 5) {
         oldGameControllerX = iValue;
-        moveShoulderHorizontally(-iValue, true);
+        moveShoulderHorizontally(-iValue * shSign, true);
       }
     } else if (GameController.COMPONENT_Y_AXIS.equals(component)) {
       int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
       if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerY) > 5) {
         oldGameControllerY = iValue;
-        moveShoulderVertically(-iValue, true);
+        moveShoulderVertically(-iValue * svSign, true);
       }
     } else if (GameController.COMPONENT_Z_ROTATION.equals(component)) {
       int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
       if (iValue >= -90 && iValue <= 90) {
-        rotateWrist(iValue, true);
+        rotateWrist(iValue * wrSign, true);
       }
     }
   }
@@ -970,10 +1023,19 @@ public class SixDOFArmController
   @Override
   public void digitalActionPerformed(String component, boolean value) {
     if ((isArmConnected() || isSimulationMode()) && useGameControllers && component != null && value) {
+      boolean invertClamp = config.isGamepadInvertClamp();
       if ("Button 0".equals(component)) {
-        openClamp();
+        if (invertClamp) {
+          closeClamp();
+        } else {
+          openClamp();
+        }
       } else if ("Button 1".equals(component)) {
-        closeClamp();
+        if (invertClamp) {
+          openClamp();
+        } else {
+          closeClamp();
+        }
       }
     }
   }

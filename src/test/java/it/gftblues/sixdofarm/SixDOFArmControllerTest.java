@@ -19,6 +19,8 @@ package it.gftblues.sixdofarm;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.controllers.GameController;
+import it.gftblues.sixdofarm.joints.Clamp;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,6 +93,41 @@ public class SixDOFArmControllerTest {
       }
       assertFalse(controller.isProgramRunning());
       assertEquals(0, controller.getCurrentPose().getShoulderHorizontal());
+    } finally {
+      controller.shutdown();
+    }
+  }
+
+  @Test
+  public void testGamepadAxisInversionAffectsAnalogAndDigitalControls(@TempDir Path tempDir) throws Exception {
+    ConfigurationStore store = new ConfigurationStore(tempDir.resolve("invert.conf.properties"));
+    SixDOFArmController controller = new SixDOFArmController(null, null, null, store);
+    controller.setSimulationMode(true);
+    controller.enableGameControllers(true);
+    try {
+      controller.moveToPose(ArmPose.HOME);
+
+      // Normal direction
+      controller.analogActionPerformed(GameController.COMPONENT_INC_SH, 10.0f);
+      assertEquals(10, controller.getCurrentPose().getShoulderHorizontal());
+
+      // Inverted SH and clamp
+      controller.setGamepadInvertAxis("SH", true);
+      controller.setGamepadInvertAxis("CS", true);
+      assertTrue(controller.isGamepadAxisInverted("SH"));
+      assertTrue(controller.isGamepadAxisInverted("CS"));
+
+      Thread.sleep(60L);
+      controller.analogActionPerformed(GameController.COMPONENT_INC_SH, 10.0f);
+      assertEquals(0, controller.getCurrentPose().getShoulderHorizontal());
+
+      // Button 0 normally opens clamp, but with CS inverted it should close clamp
+      controller.digitalActionPerformed("Button 0", true);
+      assertEquals(Clamp.MAX, controller.getCurrentPose().getClamp());
+
+      // Button 1 with CS inverted should open clamp
+      controller.digitalActionPerformed("Button 1", true);
+      assertEquals(Clamp.MIN, controller.getCurrentPose().getClamp());
     } finally {
       controller.shutdown();
     }

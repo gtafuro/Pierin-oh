@@ -57,6 +57,13 @@ public class SixDOFArmConfiguration {
   private int videoCameraIndex = 0;
   private String videoStreamUrl = "";
   private int videoBridgePort = 8765;
+
+  private boolean gamepadInvertSH = false;
+  private boolean gamepadInvertSV = false;
+  private boolean gamepadInvertEV = false;
+  private boolean gamepadInvertWR = false;
+  private boolean gamepadInvertWV = false;
+  private boolean gamepadInvertClamp = false;
   private double baseHeight = 0.135d;
   private double shoulderLength = 0.105d;
   private double elbowLength = 0.100d;
@@ -113,6 +120,13 @@ public class SixDOFArmConfiguration {
     videoStreamUrl = rhs.videoStreamUrl;
     videoBridgePort = rhs.videoBridgePort;
 
+    gamepadInvertSH = rhs.gamepadInvertSH;
+    gamepadInvertSV = rhs.gamepadInvertSV;
+    gamepadInvertEV = rhs.gamepadInvertEV;
+    gamepadInvertWR = rhs.gamepadInvertWR;
+    gamepadInvertWV = rhs.gamepadInvertWV;
+    gamepadInvertClamp = rhs.gamepadInvertClamp;
+
     baseHeight = rhs.baseHeight;
     shoulderLength = rhs.shoulderLength;
     elbowLength = rhs.elbowLength;
@@ -159,6 +173,13 @@ public class SixDOFArmConfiguration {
       props.setProperty("videoStreamUrl", videoStreamUrl);
     }
     props.setProperty("videoBridgePort", Integer.toString(videoBridgePort));
+
+    props.setProperty("gamepad.invert.SH", Boolean.toString(gamepadInvertSH));
+    props.setProperty("gamepad.invert.SV", Boolean.toString(gamepadInvertSV));
+    props.setProperty("gamepad.invert.EV", Boolean.toString(gamepadInvertEV));
+    props.setProperty("gamepad.invert.WR", Boolean.toString(gamepadInvertWR));
+    props.setProperty("gamepad.invert.WV", Boolean.toString(gamepadInvertWV));
+    props.setProperty("gamepad.invert.CS", Boolean.toString(gamepadInvertClamp));
     props.setProperty("baseHeight", Double.toString(baseHeight));
     props.setProperty("shoulderLength", Double.toString(shoulderLength));
     props.setProperty("elbowLength", Double.toString(elbowLength));
@@ -231,6 +252,13 @@ public class SixDOFArmConfiguration {
       conf.setVideoStreamUrl(streamUrl);
     }
     conf.setVideoBridgePort(parseInt(props.getProperty("videoBridgePort"), conf.videoBridgePort));
+
+    conf.setGamepadInvertSH(parseBoolean(props.getProperty("gamepad.invert.SH"), conf.gamepadInvertSH));
+    conf.setGamepadInvertSV(parseBoolean(props.getProperty("gamepad.invert.SV"), conf.gamepadInvertSV));
+    conf.setGamepadInvertEV(parseBoolean(props.getProperty("gamepad.invert.EV"), conf.gamepadInvertEV));
+    conf.setGamepadInvertWR(parseBoolean(props.getProperty("gamepad.invert.WR"), conf.gamepadInvertWR));
+    conf.setGamepadInvertWV(parseBoolean(props.getProperty("gamepad.invert.WV"), conf.gamepadInvertWV));
+    conf.setGamepadInvertClamp(parseBoolean(props.getProperty("gamepad.invert.CS"), conf.gamepadInvertClamp));
     conf.setBaseHeight(parseDouble(props.getProperty("baseHeight"), conf.baseHeight));
     conf.setShoulderLength(parseDouble(props.getProperty("shoulderLength"), conf.shoulderLength));
     conf.setElbowLength(parseDouble(props.getProperty("elbowLength"), conf.elbowLength));
@@ -361,6 +389,54 @@ public class SixDOFArmConfiguration {
     if (videoBridgePort > 0 && videoBridgePort <= 65535) {
       this.videoBridgePort = videoBridgePort;
     }
+  }
+
+  public boolean isGamepadInvertSH() {
+    return gamepadInvertSH;
+  }
+
+  public void setGamepadInvertSH(boolean gamepadInvertSH) {
+    this.gamepadInvertSH = gamepadInvertSH;
+  }
+
+  public boolean isGamepadInvertSV() {
+    return gamepadInvertSV;
+  }
+
+  public void setGamepadInvertSV(boolean gamepadInvertSV) {
+    this.gamepadInvertSV = gamepadInvertSV;
+  }
+
+  public boolean isGamepadInvertEV() {
+    return gamepadInvertEV;
+  }
+
+  public void setGamepadInvertEV(boolean gamepadInvertEV) {
+    this.gamepadInvertEV = gamepadInvertEV;
+  }
+
+  public boolean isGamepadInvertWR() {
+    return gamepadInvertWR;
+  }
+
+  public void setGamepadInvertWR(boolean gamepadInvertWR) {
+    this.gamepadInvertWR = gamepadInvertWR;
+  }
+
+  public boolean isGamepadInvertWV() {
+    return gamepadInvertWV;
+  }
+
+  public void setGamepadInvertWV(boolean gamepadInvertWV) {
+    this.gamepadInvertWV = gamepadInvertWV;
+  }
+
+  public boolean isGamepadInvertClamp() {
+    return gamepadInvertClamp;
+  }
+
+  public void setGamepadInvertClamp(boolean gamepadInvertClamp) {
+    this.gamepadInvertClamp = gamepadInvertClamp;
   }
 
   public double getBaseHeight() {

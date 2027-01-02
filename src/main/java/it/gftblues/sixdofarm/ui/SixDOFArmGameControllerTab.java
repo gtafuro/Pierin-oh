@@ -21,6 +21,7 @@ package it.gftblues.sixdofarm.ui;
 
 import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
 import java.awt.Desktop;
+import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
@@ -37,7 +38,8 @@ import javax.swing.JTextField;
 
 /**
  * Game controller tab of the {@code SixDOFArmControllerGUI}, supporting both
- * native JInput controllers and the ChromeOS/browser HTML5 Gamepad API bridge.
+ * native JInput controllers, the ChromeOS/browser HTML5 Gamepad API bridge,
+ * and per-axis control inversion.
  *
  * @author Gabriele Tafuro
  * @since 1.0
@@ -65,12 +67,14 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
     setGameControllerTab();
     controllers.setEnabled(false);
     updateBridgeControls();
+    syncInvertCheckBoxes();
   }
 
   public void refreshControllers() {
     enableGamePads = armController.areGameControllersEnabled();
     setGameControllerTab();
     updateBridgeControls();
+    syncInvertCheckBoxes();
   }
 
   private void setGameControllerTab() {
@@ -91,6 +95,18 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
     boolean running = armController.isBrowserGamepadBridgeRunning();
     bridgeUrlField.setText(armController.getBrowserGamepadBridgeUrl());
     stopBridgeBtn.setEnabled(running);
+  }
+
+  private void syncInvertCheckBoxes() {
+    if (invShCheckBox == null) {
+      return;
+    }
+    invShCheckBox.setSelected(armController.isGamepadAxisInverted("SH"));
+    invSvCheckBox.setSelected(armController.isGamepadAxisInverted("SV"));
+    invEvCheckBox.setSelected(armController.isGamepadAxisInverted("EV"));
+    invWrCheckBox.setSelected(armController.isGamepadAxisInverted("WR"));
+    invWvCheckBox.setSelected(armController.isGamepadAxisInverted("WV"));
+    invCsCheckBox.setSelected(armController.isGamepadAxisInverted("CS"));
   }
 
   private AbstractListModel<String> getGameControllersList() {
@@ -139,6 +155,15 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
     openBridgeBtn = new JButton();
     stopBridgeBtn = new JButton();
 
+    invertLabel = new JLabel();
+    invertPanel = new JPanel(new GridLayout(3, 2, 10, 4));
+    invShCheckBox = new JCheckBox();
+    invSvCheckBox = new JCheckBox();
+    invEvCheckBox = new JCheckBox();
+    invWrCheckBox = new JCheckBox();
+    invWvCheckBox = new JCheckBox();
+    invCsCheckBox = new JCheckBox();
+
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm");
     enableControllersCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_ENABLE"));
     enableControllersCheckBox.addActionListener(this::enableControllersCheckBoxActionPerformed);
@@ -165,6 +190,28 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
       refreshControllers();
     });
 
+    invertLabel.setText(bundle.getString("TAB_GAME_CONTROLLERS_INVERT_TITLE"));
+    invShCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_SH"));
+    invSvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_SV"));
+    invEvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_EV"));
+    invWrCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_WR"));
+    invWvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_WV"));
+    invCsCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_CS"));
+
+    invShCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("SH", invShCheckBox.isSelected()));
+    invSvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("SV", invSvCheckBox.isSelected()));
+    invEvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("EV", invEvCheckBox.isSelected()));
+    invWrCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("WR", invWrCheckBox.isSelected()));
+    invWvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("WV", invWvCheckBox.isSelected()));
+    invCsCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("CS", invCsCheckBox.isSelected()));
+
+    invertPanel.add(invShCheckBox);
+    invertPanel.add(invSvCheckBox);
+    invertPanel.add(invEvCheckBox);
+    invertPanel.add(invWrCheckBox);
+    invertPanel.add(invWvCheckBox);
+    invertPanel.add(invCsCheckBox);
+
     javax.swing.GroupLayout innerPanelLayout = new javax.swing.GroupLayout(innerPanel);
     innerPanel.setLayout(innerPanelLayout);
     innerPanelLayout.setHorizontalGroup(
@@ -187,7 +234,9 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(openBridgeBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-            .addComponent(stopBridgeBtn)))
+            .addComponent(stopBridgeBtn))
+          .addComponent(invertLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+          .addComponent(invertPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         .addContainerGap())
     );
     innerPanelLayout.setVerticalGroup(
@@ -198,16 +247,20 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
           .addComponent(controllersLabel)
           .addComponent(checkForControllersBtn))
         .addGap(4, 4, 4)
-        .addComponent(controllersScroller, javax.swing.GroupLayout.PREFERRED_SIZE, 130, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(14, 14, 14)
+        .addComponent(controllersScroller, javax.swing.GroupLayout.PREFERRED_SIZE, 110, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(12, 12, 12)
         .addComponent(enableControllersCheckBox)
-        .addGap(18, 18, 18)
+        .addGap(14, 14, 14)
         .addComponent(bridgeLabel)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addGroup(innerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
           .addComponent(bridgeUrlField, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
           .addComponent(openBridgeBtn)
           .addComponent(stopBridgeBtn))
+        .addGap(16, 16, 16)
+        .addComponent(invertLabel)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(invertPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addContainerGap())
     );
 
@@ -277,6 +330,14 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
   private JTextField bridgeUrlField;
   private JButton openBridgeBtn;
   private JButton stopBridgeBtn;
+  private JLabel invertLabel;
+  private JPanel invertPanel;
+  private JCheckBox invShCheckBox;
+  private JCheckBox invSvCheckBox;
+  private JCheckBox invEvCheckBox;
+  private JCheckBox invWrCheckBox;
+  private JCheckBox invWvCheckBox;
+  private JCheckBox invCsCheckBox;
   private JPanel innerPanel;
 
   public boolean isGameControllerEnabled() {
