@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -93,7 +94,7 @@ public class SixDOFArmController
   private double smoothedFaceY = Double.NaN;
   private int lastFaceX = Integer.MIN_VALUE;
   private int lastFaceY = Integer.MIN_VALUE;
-  private long prevMilliseconds = System.currentTimeMillis();
+  private final Map<String, Long> lastAnalogEventMs = new ConcurrentHashMap<>();
 
   private volatile boolean useGameControllers = false;
   private volatile boolean useFaceRecognition = false;
@@ -182,6 +183,11 @@ public class SixDOFArmController
       if (!this.gameController.getControllerNames().isEmpty()) {
         useGameControllers = true;
       }
+      this.gameController.setOnControllersChanged(() -> {
+        if (ui != null) {
+          ui.refreshGameControllers();
+        }
+      });
       this.gameController.addListener(this);
     }
 
@@ -499,11 +505,16 @@ public class SixDOFArmController
               current.getElbowVertical(),
               current.getWristVertical()
       );
+      String msg = String.format(
+              SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
+              pos
+      );
       if (ui != null) {
-        ui.showError(String.format(
-                SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
-                pos
-        ));
+        if (live) {
+          ui.sendFeedback(msg + "\n");
+        } else {
+          ui.showError(msg);
+        }
       }
       return false;
     }
@@ -523,6 +534,10 @@ public class SixDOFArmController
 
   @Override
   public boolean moveElbowVertically(int deg) {
+    return moveElbowVertically(deg, false);
+  }
+
+  private boolean moveElbowVertically(int deg, boolean live) {
     ArmPose current = armState.getPose();
     ArmPose candidate = current.withElbowVertical(deg);
     if (collisionDetector.collision(current, candidate)) {
@@ -531,17 +546,27 @@ public class SixDOFArmController
               deg,
               current.getWristVertical()
       );
+      String msg = String.format(
+              SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
+              pos
+      );
       if (ui != null) {
-        ui.showError(String.format(
-                SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
-                pos
-        ));
+        if (live) {
+          ui.sendFeedback(msg + "\n");
+        } else {
+          ui.showError(msg);
+        }
       }
       return false;
     }
     armState.setPose(candidate);
     int servoAngle = calibrateAngle(Elbow.ACTION_EV, deg);
-    sendToPort(Elbow.ACTION_EV + servoAngle);
+    String cmd = Elbow.ACTION_EV + servoAngle;
+    if (live) {
+      sendLiveToPort(Elbow.ACTION_EV, cmd);
+    } else {
+      sendToPort(cmd);
+    }
     if (ui != null) {
       ui.setElbowVerticalPosition(deg);
     }
@@ -550,6 +575,10 @@ public class SixDOFArmController
 
   @Override
   public boolean moveWristVertically(int deg) {
+    return moveWristVertically(deg, false);
+  }
+
+  private boolean moveWristVertically(int deg, boolean live) {
     ArmPose current = armState.getPose();
     ArmPose candidate = current.withWristVertical(deg);
     if (collisionDetector.collision(current, candidate)) {
@@ -558,17 +587,27 @@ public class SixDOFArmController
               current.getElbowVertical(),
               deg
       );
+      String msg = String.format(
+              SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
+              pos
+      );
       if (ui != null) {
-        ui.showError(String.format(
-                SixDOFArmResources.getString("ERROR_DANGEROUS_MOVE"),
-                pos
-        ));
+        if (live) {
+          ui.sendFeedback(msg + "\n");
+        } else {
+          ui.showError(msg);
+        }
       }
       return false;
     }
     armState.setPose(candidate);
     int servoAngle = calibrateAngle(Wrist.ACTION_WV, deg);
-    sendToPort(Wrist.ACTION_WV + servoAngle);
+    String cmd = Wrist.ACTION_WV + servoAngle;
+    if (live) {
+      sendLiveToPort(Wrist.ACTION_WV, cmd);
+    } else {
+      sendToPort(cmd);
+    }
     if (ui != null) {
       ui.setWristVerticalPosition(deg);
     }
@@ -656,6 +695,46 @@ public class SixDOFArmController
   @Override
   public boolean areGameControllersEnabled() {
     return useGameControllers;
+  }
+
+  @Override
+  public boolean startBrowserGamepadBridge() {
+    if (gameController == null) {
+      return false;
+    }
+    boolean started = gameController.startBrowserBridge();
+    if (started) {
+      useGameControllers = true;
+      notifyMessage("Browser gamepad bridge listening at " + gameController.getBrowserBridgeUrl()
+              + " — open this URL in Chrome and press a button on your gamepad.\n");
+      if (ui != null) {
+        ui.setGameControllerEnabled(true);
+        ui.refreshGameControllers();
+      }
+    }
+    return started;
+  }
+
+  @Override
+  public void stopBrowserGamepadBridge() {
+    if (gameController != null) {
+      gameController.stopBrowserBridge();
+      if (ui != null) {
+        ui.refreshGameControllers();
+      }
+    }
+  }
+
+  @Override
+  public boolean isBrowserGamepadBridgeRunning() {
+    return gameController != null && gameController.isBrowserBridgeRunning();
+  }
+
+  @Override
+  public String getBrowserGamepadBridgeUrl() {
+    return gameController != null
+            ? gameController.getBrowserBridgeUrl()
+            : "http://localhost:8766";
   }
 
   @Override
@@ -820,42 +899,77 @@ public class SixDOFArmController
   @Override
   public void analogActionPerformed(String component, float value) {
     long millis = System.currentTimeMillis();
-    if (isArmConnected()
-            && useGameControllers
-            && component != null
-            && millis - prevMilliseconds > 50) {
-      prevMilliseconds = millis;
-      if (GameController.COMPONENT_SLIDER.equals(component)) {
-        int clamp = Math.round(value * 70.0f) + 20;
-        clamp = Math.max(Clamp.MIN, Math.min(Clamp.MAX, clamp));
-        if (Math.abs(clamp - oldGameControllerClamp) > 2) {
-          oldGameControllerClamp = clamp;
-          setClamp(clamp, true);
-        }
-      } else if (GameController.COMPONENT_X_AXIS.equals(component)) {
-        int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
-        if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerX) > 5) {
-          oldGameControllerX = iValue;
-          moveShoulderHorizontally(-iValue, true);
-        }
-      } else if (GameController.COMPONENT_Y_AXIS.equals(component)) {
-        int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
-        if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerY) > 5) {
-          oldGameControllerY = iValue;
-          moveShoulderVertically(-iValue, true);
-        }
-      } else if (GameController.COMPONENT_Z_ROTATION.equals(component)) {
-        int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
-        if (iValue >= -90 && iValue <= 90) {
-          rotateWrist(iValue, true);
-        }
+    if (!(isArmConnected() || isSimulationMode())
+            || !useGameControllers
+            || component == null) {
+      return;
+    }
+    Long prev = lastAnalogEventMs.get(component);
+    if (prev != null && millis - prev <= 50L) {
+      return;
+    }
+    lastAnalogEventMs.put(component, millis);
+
+    ArmPose pose = armState.getPose();
+    if (GameController.COMPONENT_INC_SH.equals(component)) {
+      int next = clampServo(pose.getShoulderHorizontal() + Math.round(value));
+      if (next != pose.getShoulderHorizontal()) {
+        moveShoulderHorizontally(next, true);
+      }
+    } else if (GameController.COMPONENT_INC_SV.equals(component)) {
+      int next = clampServo(pose.getShoulderVertical() + Math.round(value));
+      if (next != pose.getShoulderVertical()) {
+        moveShoulderVertically(next, true);
+      }
+    } else if (GameController.COMPONENT_INC_EV.equals(component)) {
+      int next = clampServo(pose.getElbowVertical() + Math.round(value));
+      if (next != pose.getElbowVertical()) {
+        moveElbowVertically(next, true);
+      }
+    } else if (GameController.COMPONENT_INC_WR.equals(component)) {
+      int next = clampServo(pose.getWristRotation() + Math.round(value));
+      if (next != pose.getWristRotation()) {
+        rotateWrist(next, true);
+      }
+    } else if (GameController.COMPONENT_INC_WV.equals(component)) {
+      int next = clampServo(pose.getWristVertical() + Math.round(value));
+      if (next != pose.getWristVertical()) {
+        moveWristVertically(next, true);
+      }
+    } else if (GameController.COMPONENT_SLIDER.equals(component)) {
+      int clamp = Math.round(value * 70.0f) + 20;
+      clamp = Math.max(Clamp.MIN, Math.min(Clamp.MAX, clamp));
+      if (Math.abs(clamp - oldGameControllerClamp) > 2) {
+        oldGameControllerClamp = clamp;
+        setClamp(clamp, true);
+      }
+    } else if (GameController.COMPONENT_X_AXIS.equals(component)) {
+      int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
+      if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerX) > 5) {
+        oldGameControllerX = iValue;
+        moveShoulderHorizontally(-iValue, true);
+      }
+    } else if (GameController.COMPONENT_Y_AXIS.equals(component)) {
+      int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
+      if (iValue >= -90 && iValue <= 90 && Math.abs(iValue - oldGameControllerY) > 5) {
+        oldGameControllerY = iValue;
+        moveShoulderVertically(-iValue, true);
+      }
+    } else if (GameController.COMPONENT_Z_ROTATION.equals(component)) {
+      int iValue = (int) ((value + 1.0f) * 90.0f) - 90;
+      if (iValue >= -90 && iValue <= 90) {
+        rotateWrist(iValue, true);
       }
     }
   }
 
+  private static int clampServo(int deg) {
+    return Math.max(-90, Math.min(90, deg));
+  }
+
   @Override
   public void digitalActionPerformed(String component, boolean value) {
-    if (isArmConnected() && useGameControllers && component != null && value) {
+    if ((isArmConnected() || isSimulationMode()) && useGameControllers && component != null && value) {
       if ("Button 0".equals(component)) {
         openClamp();
       } else if ("Button 1".equals(component)) {

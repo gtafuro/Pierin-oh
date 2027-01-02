@@ -690,6 +690,11 @@ public class SixDOFArmControllerGUI
   }
 
   @Override
+  public void refreshGameControllers() {
+    runOnEdt(() -> gameControllerTab.refreshControllers());
+  }
+
+  @Override
   public void windowOpened(WindowEvent e) {
   }
 

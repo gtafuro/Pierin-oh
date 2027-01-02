@@ -278,6 +278,12 @@ public interface SixDOFArmControllerUI {
   }
 
   /**
+   * Refreshes the list of available game controllers in the UI.
+   */
+  public default void refreshGameControllers() {
+  }
+
+  /**
    * @deprecated Use {@link #setGameControllerEnabled(boolean)} instead.
    */
   @Deprecated

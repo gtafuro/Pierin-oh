@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,10 +65,19 @@ public class GameController {
   public static final String COMPONENT_X_AXIS = "X Axis";
   public static final String COMPONENT_Y_AXIS = "Y Axis";
   public static final String COMPONENT_Z_ROTATION = "Z Rotation";
+  public static final String COMPONENT_INC_SH = "INC_SH";
+  public static final String COMPONENT_INC_SV = "INC_SV";
+  public static final String COMPONENT_INC_EV = "INC_EV";
+  public static final String COMPONENT_INC_WR = "INC_WR";
+  public static final String COMPONENT_INC_WV = "INC_WV";
 
   private volatile Map<String, Controller> controllers = Collections.emptyMap();
   private volatile Map<String, Hatswitch> hatswitchBehaviours = Collections.emptyMap();
   private volatile String lastControllerName;
+  private volatile BrowserGamepadBridge browserBridge;
+  private volatile String browserControllerName;
+  private volatile Runnable onControllersChanged;
+  private boolean[] prevBrowserButtons = new boolean[0];
   private final List<GameControllerListener> listeners = new CopyOnWriteArrayList<>();
 
   private final AtomicBoolean running = new AtomicBoolean(true);
@@ -118,12 +128,151 @@ public class GameController {
   }
 
   /**
-   * Stops the game controller polling thread cleanly.
+   * Stops the game controller polling thread and browser bridge cleanly.
    */
   public void shutdown() {
     running.set(false);
+    stopBrowserBridge();
     if (pollingThread != null) {
       pollingThread.interrupt();
+    }
+  }
+
+  public void setOnControllersChanged(Runnable callback) {
+    this.onControllersChanged = callback;
+  }
+
+  public synchronized boolean startBrowserBridge() {
+    return startBrowserBridge(BrowserGamepadBridge.DEFAULT_PORT);
+  }
+
+  public synchronized boolean startBrowserBridge(int port) {
+    if (browserBridge != null && browserBridge.isRunning()) {
+      return true;
+    }
+    BrowserGamepadBridge bridge = new BrowserGamepadBridge(port);
+    bridge.setStateConsumer(this::handleBrowserGamepadState);
+    try {
+      bridge.start();
+      this.browserBridge = bridge;
+      this.prevBrowserButtons = new boolean[0];
+      notifyControllersChanged();
+      return true;
+    } catch (IOException ex) {
+      LOGGER.log(Level.WARNING, "Unable to start browser gamepad bridge on port " + port, ex);
+      bridge.stop();
+      return false;
+    }
+  }
+
+  public synchronized void stopBrowserBridge() {
+    if (browserBridge != null) {
+      browserBridge.stop();
+      browserBridge = null;
+    }
+    browserControllerName = null;
+    prevBrowserButtons = new boolean[0];
+    notifyControllersChanged();
+  }
+
+  public boolean isBrowserBridgeRunning() {
+    BrowserGamepadBridge b = this.browserBridge;
+    return b != null && b.isRunning();
+  }
+
+  public String getBrowserBridgeUrl() {
+    BrowserGamepadBridge b = this.browserBridge;
+    if (b != null && b.isRunning()) {
+      return b.getUrl();
+    }
+    return "http://localhost:" + BrowserGamepadBridge.DEFAULT_PORT;
+  }
+
+  private void notifyControllersChanged() {
+    Runnable cb = this.onControllersChanged;
+    if (cb != null) {
+      cb.run();
+    }
+  }
+
+  private void handleBrowserGamepadState(BrowserGamepadBridge.GamepadState state) {
+    String label = state.name + " [Browser]";
+    if (!label.equals(this.browserControllerName)) {
+      this.browserControllerName = label;
+      notifyControllersChanged();
+    }
+
+    float[] axes = state.axes;
+    boolean[] btns = state.buttons;
+
+    if (state.incremental) {
+      if (axes.length > 0 && Math.abs(axes[0]) > 0.25f) {
+        fireAnalog(COMPONENT_INC_SH, -axes[0] * 5.0f);
+      }
+      if (axes.length > 1 && Math.abs(axes[1]) > 0.25f) {
+        fireAnalog(COMPONENT_INC_SV, -axes[1] * 5.0f);
+      }
+      if (axes.length > 2 && Math.abs(axes[2]) > 0.25f) {
+        fireAnalog(COMPONENT_INC_WR, axes[2] * 6.0f);
+      }
+      if (axes.length > 3 && Math.abs(axes[3]) > 0.25f) {
+        fireAnalog(COMPONENT_INC_EV, -axes[3] * 5.0f);
+      }
+    } else {
+      if (axes.length > 0) {
+        fireAnalog(COMPONENT_X_AXIS, axes[0]);
+      }
+      if (axes.length > 1) {
+        fireAnalog(COMPONENT_Y_AXIS, axes[1]);
+      }
+      if (axes.length > 2) {
+        fireAnalog(COMPONENT_Z_ROTATION, axes[2]);
+      }
+      if (axes.length > 3) {
+        float slider01 = Math.max(0.0f, Math.min(1.0f, (axes[3] + 1.0f) * 0.5f));
+        fireAnalog(COMPONENT_SLIDER, slider01);
+      }
+    }
+
+    // Extra buttons for elbow / wrist stepping (works great on 6-button SideWinder pads)
+    if (btns.length > 2 && btns[2]) {
+      fireAnalog(COMPONENT_INC_EV, -5.0f);
+    }
+    if (btns.length > 3 && btns[3]) {
+      fireAnalog(COMPONENT_INC_EV, 5.0f);
+    }
+    if (btns.length > 4 && btns[4]) {
+      fireAnalog(COMPONENT_INC_WR, -6.0f);
+    }
+    if (btns.length > 5 && btns[5]) {
+      fireAnalog(COMPONENT_INC_WR, 6.0f);
+    }
+    if (btns.length > 6 && btns[6]) {
+      fireAnalog(COMPONENT_INC_WV, -5.0f);
+    }
+    if (btns.length > 7 && btns[7]) {
+      fireAnalog(COMPONENT_INC_WV, 5.0f);
+    }
+
+    // Edge-triggered digital buttons (Button 0 = Open Clamp, Button 1 = Close Clamp)
+    for (int i = 0; i < btns.length; i++) {
+      boolean prev = i < prevBrowserButtons.length && prevBrowserButtons[i];
+      if (btns[i] != prev) {
+        fireDigital("Button " + i, btns[i]);
+      }
+    }
+    prevBrowserButtons = btns;
+  }
+
+  private void fireAnalog(String component, float value) {
+    for (GameControllerListener listener : listeners) {
+      listener.analogActionPerformed(component, value);
+    }
+  }
+
+  private void fireDigital(String component, boolean value) {
+    for (GameControllerListener listener : listeners) {
+      listener.digitalActionPerformed(component, value);
     }
   }
 
@@ -218,7 +367,14 @@ public class GameController {
   }
 
   public Set<String> getControllerNames() {
-    return controllers.keySet();
+    Set<String> names = new LinkedHashSet<>(controllers.keySet());
+    String bName = this.browserControllerName;
+    if (bName != null && !bName.isBlank()) {
+      names.add(bName);
+    } else if (isBrowserBridgeRunning()) {
+      names.add("Browser Gamepad Bridge (waiting for Chrome...)");
+    }
+    return Collections.unmodifiableSet(names);
   }
 
   private static ControllerEnvironment createDefaultEnvironment() {

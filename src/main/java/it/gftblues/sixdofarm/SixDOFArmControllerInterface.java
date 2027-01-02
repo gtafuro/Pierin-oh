@@ -140,6 +140,34 @@ public interface SixDOFArmControllerInterface {
   public boolean areGameControllersEnabled();
 
   /**
+   * Starts the local browser gamepad bridge so Chrome (e.g. on Chromebook) can
+   * stream HTML5 Gamepad API inputs to Pierin-oh!.
+   */
+  public default boolean startBrowserGamepadBridge() {
+    return false;
+  }
+
+  /**
+   * Stops the local browser gamepad bridge if running.
+   */
+  public default void stopBrowserGamepadBridge() {
+  }
+
+  /**
+   * Returns {@code true} if the browser gamepad bridge HTTP server is active.
+   */
+  public default boolean isBrowserGamepadBridgeRunning() {
+    return false;
+  }
+
+  /**
+   * Returns the loopback URL served by the browser gamepad bridge.
+   */
+  public default String getBrowserGamepadBridgeUrl() {
+    return "http://localhost:8766";
+  }
+
+  /**
    * @deprecated Use {@link #areGameControllersEnabled()} instead.
    */
   @Deprecated
