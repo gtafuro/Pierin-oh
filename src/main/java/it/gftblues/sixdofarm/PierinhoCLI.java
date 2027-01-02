@@ -126,8 +126,8 @@ public final class PierinhoCLI {
     PierinhoLanguage.VerificationResult result =
             PierinhoLanguage.verifyProgram(source, ArmPose.HOME, detector);
     if (result.isValid()) {
-      out.printf("OK: %s verified (%d instruction(s), final pose: %s)%n",
-              filePath, result.getInstructions().size(), result.getFinalPose());
+      out.printf("OK: %s verified (%d step(s), %d motion(s), final pose: %s)%n",
+              filePath, result.getSimulatedSteps(), result.getSimulatedMotions(), result.getFinalPose());
       return 0;
     }
 
@@ -184,10 +184,10 @@ public final class PierinhoCLI {
         return 1;
       }
 
-      out.printf("Executing %s (%d instruction(s), mode=%s)...%n",
-              filePath, verification.getInstructions().size(), simulate ? "simulation" : port);
+      out.printf("Executing %s (%d motion(s), mode=%s)...%n",
+              filePath, verification.getSimulatedMotions(), simulate ? "simulation" : port);
 
-      controller.runProgram(source);
+      controller.runProgram(source, out::println);
       while (controller.isProgramRunning()) {
         try {
           Thread.sleep(25L);

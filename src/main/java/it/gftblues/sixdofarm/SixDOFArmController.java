@@ -31,6 +31,7 @@ import it.gftblues.sixdofarm.joints.Elbow;
 import it.gftblues.sixdofarm.joints.Joint;
 import it.gftblues.sixdofarm.joints.Shoulder;
 import it.gftblues.sixdofarm.joints.Wrist;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerGUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmResources;
@@ -79,6 +80,7 @@ public class SixDOFArmController
 
   private final ArmState armState;
   private final CollisionDetector collisionDetector;
+  private final SensorRegistry sensorRegistry;
   private final Dispatcher dispatcher;
   private final ProgramExecutor programExecutor;
 
@@ -162,8 +164,12 @@ public class SixDOFArmController
     this.collisionDetector = new CollisionDetector();
     syncCollisionDetectorGeometry();
 
+    this.sensorRegistry = new SensorRegistry();
+    this.sensorRegistry.registerProvider("connected", () -> isArmConnected() ? 1.0d : 0.0d);
+
     this.comm = comm;
     this.dispatcher = new Dispatcher(this);
+    this.dispatcher.setSensorRegistry(this.sensorRegistry);
     this.dispatcher.setTimeBetweenCommands(config.getTimeBetweenCommands());
     this.dispatcher.setAckTimeoutMs(config.getAckTimeoutMs());
     if (this.comm != null) {
@@ -811,8 +817,12 @@ public class SixDOFArmController
     if (ui != null && image != null) {
       ui.setVideoFrame(image);
     }
-    if (!useFaceRecognition || !isArmConnected() || image == null
-            || dimension == null || dimension.getWidth() <= 0 || dimension.getHeight() <= 0) {
+    boolean facePresent = image != null
+            && dimension != null
+            && dimension.getWidth() > 0
+            && dimension.getHeight() > 0;
+    sensorRegistry.set("face_detected", facePresent ? 1.0d : 0.0d);
+    if (!facePresent) {
       return;
     }
 
@@ -823,6 +833,12 @@ public class SixDOFArmController
 
     double rawX = 90.0d - (centerX * 180.0d / frameWidth);
     double rawY = 90.0d - (centerY * 180.0d / frameHeight);
+    sensorRegistry.set("face_x", rawX);
+    sensorRegistry.set("face_y", rawY);
+
+    if (!useFaceRecognition || !isArmConnected()) {
+      return;
+    }
 
     // Exponential moving average smoothing to eliminate servo jitter
     smoothedFaceX = Double.isNaN(smoothedFaceX)
@@ -882,6 +898,11 @@ public class SixDOFArmController
   @Override
   public CollisionDetector getCollisionDetector() {
     return collisionDetector;
+  }
+
+  @Override
+  public SensorRegistry getSensorRegistry() {
+    return sensorRegistry;
   }
 
   public Dispatcher getDispatcher() {
@@ -988,18 +1009,22 @@ public class SixDOFArmController
 
   @Override
   public PierinhoLanguage.VerificationResult verifyProgram(String program) {
-    return PierinhoLanguage.verifyProgram(program, armState.getPose(), collisionDetector);
+    return PierinhoLanguage.verifyProgram(program, armState.getPose(), collisionDetector, sensorRegistry);
   }
 
   @Override
   public void runProgram(String program) {
+    runProgram(program, null);
+  }
+
+  public void runProgram(String program, java.util.function.Consumer<String> printSink) {
     if (!isArmConnected() && !dispatcher.isSimulation()) {
       if (ui != null) {
         ui.showError("ERROR_NOT_YET_CONNECTED");
       }
       return;
     }
-    programExecutor.start(program, ui);
+    programExecutor.start(program, ui, printSink);
   }
 
   @Override

@@ -34,34 +34,30 @@ public class SixDOFArmControllerTest {
   public void testControllerMovePoseParkCartesianAndProgramExecution(@TempDir Path tempDir) throws Exception {
     ConfigurationStore store = new ConfigurationStore(tempDir.resolve("test.conf.properties"));
     SixDOFArmController controller = new SixDOFArmController(null, null, null, store);
-    controller.setSimulation(true);
+    controller.setSimulationMode(true);
     try {
-      // Safe move to HOME and PARK
       assertTrue(controller.moveToPose(ArmPose.HOME));
       assertEquals(ArmPose.HOME, controller.getCurrentPose());
 
       controller.moveToOffPosition();
       assertEquals(ArmPose.PARK, controller.getCurrentPose());
 
-      // Cartesian move via IK
       ArmPose reachable = new ArmPose(15, 30, 40, 0, -10, 50);
       double[] xyz = InverseKinematics.forwardKinematics(reachable, controller.getCollisionDetector());
       assertTrue(controller.moveToCartesian(xyz[0], xyz[1], xyz[2], 60.0d));
 
-      // Dry-run verification catches dangerous program
-      PierinhoLanguage.VerificationResult bad = controller.verifyProgram("POSE HOME\nSV90\nEV90\n");
+      PierinhoLanguage.VerificationResult bad = controller.verifyProgram("arm.home()\narm.sv(90)\narm.ev(90)\n");
       assertFalse(bad.isValid());
 
-      // Valid program with REPEAT, SPEED, WAIT, MOVE runs and finishes cleanly
       String validProg = String.join("\n",
-              "POSE HOME",
-              "SPEED 80",
-              "REPEAT 2",
-              "  SH15",
-              "  WAIT 10",
-              "  SH-15",
-              "END",
-              "POSE PARK"
+              "arm.home()",
+              "arm.speed(80)",
+              "repeat (2) {",
+              "  arm.sh(15)",
+              "  wait(10)",
+              "  arm.sh(-15)",
+              "}",
+              "arm.park()"
       );
       PierinhoLanguage.VerificationResult ok = controller.verifyProgram(validProg);
       assertTrue(ok.isValid(), () -> "Unexpected errors: " + ok.getErrors());
@@ -82,9 +78,9 @@ public class SixDOFArmControllerTest {
   public void testAbortProgramStopsLongWaitImmediately(@TempDir Path tempDir) throws Exception {
     ConfigurationStore store = new ConfigurationStore(tempDir.resolve("abort.conf.properties"));
     SixDOFArmController controller = new SixDOFArmController(null, null, null, store);
-    controller.setSimulation(true);
+    controller.setSimulationMode(true);
     try {
-      controller.runProgram("POSE HOME\nWAIT 10000\nSH45\n");
+      controller.runProgram("arm.home()\nwait(10000)\narm.sh(45)\n");
       Thread.sleep(50L);
       assertTrue(controller.isProgramRunning());
 

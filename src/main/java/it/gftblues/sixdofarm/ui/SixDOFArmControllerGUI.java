@@ -218,13 +218,13 @@ public class SixDOFArmControllerGUI
   }
 
   /**
-   * Captures the current logical pose as a {@code MOVE sh,sv,ev,wr,wv,cs}
-   * instruction and appends it to the Program tab editor (Teach &amp; Repeat).
+   * Captures the current logical pose as an {@code arm.move(sh, sv, ev, wr, wv, cs)}
+   * statement and appends it to the Program tab editor (Teach &amp; Repeat).
    */
   public String recordCurrentPoseToProgram() {
     ArmPose p = armController.getCurrentPose();
     String cmd = String.format(
-            "MOVE %d,%d,%d,%d,%d,%d",
+            "arm.move(%d, %d, %d, %d, %d, %d)",
             p.getShoulderHorizontal(),
             p.getShoulderVertical(),
             p.getElbowVertical(),

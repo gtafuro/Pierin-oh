@@ -270,42 +270,50 @@ Additional firmware commands supported directly over serial:
 * `TR` — test response (returns `ACK [<ID>]` without moving servos)
 * `MY` / `MQ` — built-in demo routines
 
-### Pierin-oh! scripting language (`.piho`)
+### Pierin-oh! Script 2.0 (`.piho`)
 
-A `.piho` program is a plain-text file with one command per line. Blank lines and lines starting with `#` are ignored. Omitting the angle on a joint command defaults to `0` degrees. Pressing **Verify** runs static syntax checks **and** a full dry-run trajectory collision simulation before moving the hardware.
+Pierin-oh! includes a modern, robotics-first scripting language (`it.gftblues.sixdofarm.lang`) with lexical variables, math expressions, first-class `vec3`/`pose`/list types, conditionals, loops, functions, inverse kinematics, and reactive sensor primitives. Pressing **Verify** runs a full dry-run simulation against `CollisionDetector` (with infinite-loop and call-depth guards) before touching physical servos.
 
-| Command | Joint / Action | Parameter range | Description |
-| :--- | :--- | :--- | :--- |
-| `SH` | Shoulder horizontal | `-90` to `90` | Rotate the arm base left/right |
-| `SV` | Shoulder vertical | `-90` to `90` | Pitch the shoulder forward/backward |
-| `EV` | Elbow vertical | `-90` to `90` | Pitch the elbow forward/backward |
-| `WR` | Wrist rotate | `-90` to `90` | Roll the wrist clockwise/counterclockwise |
-| `WV` | Wrist vertical | `-90` to `90` | Pitch the wrist forward/backward |
-| `CO` | Clamp open | *(none)* | Open the clamp (`20°`) |
-| `CC` | Clamp close | *(none)* | Close the clamp (`90°`) |
-| `CS` | Clamp set | `20` to `90` | Set clamp aperture to a specific angle |
-| `MOVE` | Coordinated 6-axis move | `sh,sv,ev,wr,wv,cs` | Move all 6 joints simultaneously |
-| `POSE` | Named pose | `HOME` or `PARK` | Move smoothly to a built-in safe pose |
-| `SPEED` | Motion speed | `1` to `100` | Adjust servo interpolation speed |
-| `WAIT` | Delay | `0` to `60000` (ms) | Pause between moves (interruptible via **Stop**) |
-| `RELAX` | Cut holding torque | *(none)* | Save pose to EEPROM and disable PWM torque on all servos |
-| `REPEAT` / `END` | Loop block | `1` to `1000` | Repeat nested commands `N` times |
+* **Variables & types:** `let x = 10`, `const SAFE_Z = 0.24`, numbers, booleans (`true`/`false`), strings (`"..."`), lists (`[a, b]`), `vec3(x, y, z)` (with `.x`, `.y`, `.z`, `+`, `-`, `*`), and `pose(sh, sv, ev, wr, wv, cs)` (with `.sh`, `.sv`, `.ev`, `.wr`, `.wv`, `.cs`).
+* **Control flow:** `if (...) { ... } else if (...) { ... } else { ... }`, `while (...) { ... }`, `for (let i = 0; i < 3; i += 1) { ... }`, `for (let pt in list) { ... }`, `repeat (n) { ... }`, `break`, `continue`.
+* **Subroutines:** `fn name(p1, p2) { ... return value }` with local lexical scope and recursion protection.
+* **Robotics API (`arm.*`):**
+  * `arm.home()`, `arm.park()`, `arm.relax()`, `arm.stop()`, `arm.speed(1..100)`
+  * `arm.sh(deg)`, `arm.sv(deg)`, `arm.ev(deg)`, `arm.wr(deg)`, `arm.wv(deg)`, `arm.open()`, `arm.close()`, `arm.clamp(20..90)`
+  * `arm.move(sh, sv, ev, wr, wv, cs)` or `arm.move(pose)` — coordinated 6-axis move
+  * `arm.goto(vec3, pitch)` or `arm.goto(x, y, z, pitch)` — analytical 3D inverse kinematics
+  * `arm.pose()`, `arm.position()` — live joint pose and Cartesian `vec3`
+* **Sensor & reactive API (`sensor.*`):**
+  * `sensor.read(name [, default])`, `sensor.exists(name)`, `sensor.set(name, value)`
+  * `wait(ms)`, `wait_until(condition, timeoutMs)` (interruptible by `E-STOP`)
+  * `watch "name" when (condition) { ... }` / `unwatch "name"` — reactive safety/event handlers
+  * Hardware sensors attached to Arduino can stream `SENSOR <name>=<value>\n` over serial and are immediately readable in `.piho` scripts; built-in host sensors (`connected`, `face_detected`, `face_x`, `face_y`) are already available out of the box.
+* **Math & utilities:** `print(...)`, `abs`, `min`, `max`, `clamp`, `sin`, `cos`, `tan`, `sqrt`, `hypot`, `round`, `floor`, `ceil`, `len`, `range(start, end [, step])`.
 
-Example (`src/main/piho/Hello World.piho`):
+Example ([src/main/piho/Sensor Pick And Place.piho](src/main/piho/Sensor%20Pick%20And%20Place.piho)):
 
-```text
-# Move shoulder to center/upright and bend elbow to 90 degrees
-SPEED 75
-POSE HOME
-REPEAT 2
-  SH20
-  WAIT 300
-  SH-20
-END
-POSE PARK
+```js
+const SAFE_Z = 0.24
+const PICK_Z = 0.16
+
+fn pick(target, grip) {
+    let above = vec3(target.x, target.y, SAFE_Z)
+    arm.goto(above, 70)
+    arm.open()
+    arm.goto(target, 70)
+    arm.clamp(grip)
+    wait(250)
+    arm.goto(above, 70)
+}
+
+arm.speed(75)
+arm.home()
+pick(vec3(0.0, 0.22, PICK_Z), 70)
+arm.park()
+arm.relax()
 ```
 
-In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo). Use **Stop** to abort execution and issue an immediate emergency `STOP` to Arduino.
+In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo). Use **Record Pose** (*Teach & Repeat*) to capture the current arm pose as `arm.move(...)`, and **Stop** / `Esc` to abort execution and issue an immediate emergency `STOP` to Arduino.
 
 ### Face tracking, kinematics, and configuration
 

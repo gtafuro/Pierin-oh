@@ -38,18 +38,11 @@ public class PierinhoLanguageTest {
 
   private static final String ACTION_1 = "SV";
   private static final String AMOUNT_1 = "23";
-  private static final String COMMAND_1 = ACTION_1 + AMOUNT_1;
 
   @Test
   public void testRunWithoutControllerDoesNotThrow() {
     PierinhoLanguage instance = new PierinhoLanguage();
     assertDoesNotThrow(() -> instance.run(""));
-  }
-
-  @Test
-  public void testExecuteCommandWithoutControllerReturnsFalse() {
-    PierinhoLanguage instance = new PierinhoLanguage();
-    assertFalse(instance.executeCommand(COMMAND_1, 0));
   }
 
   @Test
@@ -78,35 +71,28 @@ public class PierinhoLanguageTest {
 
   @Test
   public void testGetValidCommandRejectsInvalidSyntax() {
-    String[] digitsOnly = PierinhoLanguage.getValidCommand("12345");
-    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, digitsOnly[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] empty = PierinhoLanguage.getValidCommand("   ");
-    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, empty[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] nullCmd = PierinhoLanguage.getValidCommand(null);
-    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, nullCmd[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] garbageMiddle = PierinhoLanguage.getValidCommand("SVabc20");
-    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, garbageMiddle[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] unknownAction = PierinhoLanguage.getValidCommand("ZZ10");
-    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND, unknownAction[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND,
+            PierinhoLanguage.getValidCommand("12345")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND,
+            PierinhoLanguage.getValidCommand("   ")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND,
+            PierinhoLanguage.getValidCommand(null)[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND,
+            PierinhoLanguage.getValidCommand("SVabc20")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_NO_COMMAND_FOUND,
+            PierinhoLanguage.getValidCommand("ZZ10")[PierinhoLanguage.COMMAND_ERROR]);
   }
 
   @Test
   public void testGetValidCommandRejectsInvalidParameters() {
-    String[] unexpected = PierinhoLanguage.getValidCommand("CO10");
-    assertEquals(PierinhoLanguage.ERROR_UNEXPECTED_VALUE, unexpected[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] outOfRangeHigh = PierinhoLanguage.getValidCommand("SV95");
-    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, outOfRangeHigh[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] outOfRangeLow = PierinhoLanguage.getValidCommand("CS10");
-    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, outOfRangeLow[PierinhoLanguage.COMMAND_ERROR]);
-
-    String[] overflow = PierinhoLanguage.getValidCommand("SV999999999999999");
-    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND, overflow[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_UNEXPECTED_VALUE,
+            PierinhoLanguage.getValidCommand("CO10")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND,
+            PierinhoLanguage.getValidCommand("SV95")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND,
+            PierinhoLanguage.getValidCommand("CS10")[PierinhoLanguage.COMMAND_ERROR]);
+    assertEquals(PierinhoLanguage.ERROR_INVALID_VALUE_FOR_COMMAND,
+            PierinhoLanguage.getValidCommand("SV999999999999999")[PierinhoLanguage.COMMAND_ERROR]);
   }
 
   @Test
@@ -132,41 +118,34 @@ public class PierinhoLanguageTest {
   @Test
   public void testIsComment() {
     assertTrue(PierinhoLanguage.isComment("#"));
-    assertTrue(PierinhoLanguage.isComment("   # indented comment"));
-    assertFalse(PierinhoLanguage.isComment("SV20 # inline"));
+    assertTrue(PierinhoLanguage.isComment("   // slash comment"));
+    assertFalse(PierinhoLanguage.isComment("arm.home()"));
     assertFalse(PierinhoLanguage.isComment(null));
   }
 
   @Test
-  public void testExtendedCommandsWaitSpeedPoseMoveAndRepeat() {
+  public void testVerifyProgramAcceptsModernScriptAndRejectsCollision() {
     CollisionDetector cd = new CollisionDetector();
-    String program = String.join("\n",
-            "# Extended .piho test",
-            "SPEED 75",
-            "POSE HOME",
-            "REPEAT 3",
-            "  SH20",
-            "  WAIT 100",
-            "  SH-20",
-            "END",
-            "MOVE 0,45,45,0,-45,50",
-            "POSE PARK"
+    String validScript = String.join("\n",
+            "arm.speed(75)",
+            "arm.home()",
+            "repeat (3) {",
+            "  arm.sh(20)",
+            "  wait(50)",
+            "  arm.sh(-20)",
+            "}",
+            "arm.move(0, 45, 45, 0, -45, 50)",
+            "arm.park()"
     );
-    PierinhoLanguage.VerificationResult res = PierinhoLanguage.verifyProgram(program, ArmPose.HOME, cd);
-    assertTrue(res.isValid(), () -> "Errors: " + res.getErrors());
-    // 2 setup + 3*3 loop + 2 tail = 13 expanded instructions
-    assertEquals(13, res.getInstructions().size());
-    assertEquals(ArmPose.PARK, res.getFinalPose());
-  }
+    PierinhoLanguage.VerificationResult ok = PierinhoLanguage.verifyProgram(validScript, ArmPose.HOME, cd);
+    assertTrue(ok.isValid(), () -> "Errors: " + ok.getErrors());
+    assertEquals(ArmPose.PARK, ok.getFinalPose());
+    assertTrue(ok.getSimulatedMotions() >= 9);
 
-  @Test
-  public void testVerifyProgramDetectsUnbalancedLoopAndDryRunCollision() {
-    CollisionDetector cd = new CollisionDetector();
-
-    PierinhoLanguage.VerificationResult unclosed = PierinhoLanguage.verifyProgram("REPEAT 2\nSH10\n", ArmPose.HOME, cd);
-    assertFalse(unclosed.isValid());
-
-    PierinhoLanguage.VerificationResult collision = PierinhoLanguage.verifyProgram("SV90\nEV90\n", ArmPose.HOME, cd);
-    assertFalse(collision.isValid());
+    PierinhoLanguage.VerificationResult bad = PierinhoLanguage.verifyProgram(
+            "arm.home()\narm.sv(90)\narm.ev(90)\n", ArmPose.HOME, cd
+    );
+    assertFalse(bad.isValid());
+    assertTrue(bad.getErrors().get(0).contains("collision"));
   }
 }

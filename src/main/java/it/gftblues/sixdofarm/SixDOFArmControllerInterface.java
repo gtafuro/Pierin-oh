@@ -20,6 +20,7 @@ package it.gftblues.sixdofarm;
  */
 
 import it.gftblues.sixdofarm.controllers.PointerDevice;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
 import java.util.Set;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 
@@ -394,4 +395,9 @@ public interface SixDOFArmControllerInterface {
    * Returns the configured collision detector / arm geometry.
    */
   public CollisionDetector getCollisionDetector();
+
+  /**
+   * Returns the live/virtual sensor registry shared with scripts and serial telemetry.
+   */
+  public SensorRegistry getSensorRegistry();
 }

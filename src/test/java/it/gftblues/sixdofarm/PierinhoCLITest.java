@@ -50,10 +50,10 @@ public class PierinhoCLITest {
   @Test
   public void testVerifyValidAndInvalidPrograms(@TempDir Path tempDir) throws Exception {
     Path validFile = tempDir.resolve("ok.piho");
-    Files.writeString(validFile, "POSE HOME\nSPEED 80\nSH15\nPOSE PARK\nRELAX\n", StandardCharsets.UTF_8);
+    Files.writeString(validFile, "arm.home()\narm.speed(80)\narm.sh(15)\narm.park()\narm.relax()\n", StandardCharsets.UTF_8);
 
     Path badFile = tempDir.resolve("collision.piho");
-    Files.writeString(badFile, "POSE HOME\nSV90\nEV90\n", StandardCharsets.UTF_8);
+    Files.writeString(badFile, "arm.home()\narm.sv(90)\narm.ev(90)\n", StandardCharsets.UTF_8);
 
     ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
     ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
@@ -78,7 +78,7 @@ public class PierinhoCLITest {
   @Test
   public void testRunInSimulationMode(@TempDir Path tempDir) throws Exception {
     Path script = tempDir.resolve("sim.piho");
-    Files.writeString(script, "POSE HOME\nSH20\nWAIT 5\nPOSE PARK\nRELAX\n", StandardCharsets.UTF_8);
+    Files.writeString(script, "arm.home()\nprint(\"hello\", 42)\narm.sh(20)\nwait(5)\narm.park()\narm.relax()\n", StandardCharsets.UTF_8);
 
     ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
     ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
@@ -89,6 +89,8 @@ public class PierinhoCLITest {
             new PrintStream(errBuf, true, StandardCharsets.UTF_8)
     );
     assertEquals(0, code, () -> "stderr: " + errBuf.toString(StandardCharsets.UTF_8));
-    assertTrue(outBuf.toString(StandardCharsets.UTF_8).contains("Done."));
+    String stdout = outBuf.toString(StandardCharsets.UTF_8);
+    assertTrue(stdout.contains("hello 42"));
+    assertTrue(stdout.contains("Done."));
   }
 }

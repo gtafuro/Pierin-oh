@@ -19,14 +19,19 @@ package it.gftblues.sixdofarm;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.lang.ArmDriver;
+import it.gftblues.sixdofarm.lang.PihoException;
+import it.gftblues.sixdofarm.lang.PihoInterpreter;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 import it.gftblues.sixdofarm.ui.SixDOFArmResources;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
- * Asynchronous, abortable runner for {@code .piho} programs with pre-execution
- * static validation and collision dry-run.
+ * Asynchronous, abortable runner for Pierin-oh! Script 2.0 ({@code .piho})
+ * programs with pre-execution dry-run collision verification and live sensor
+ * integration.
  *
  * @since 1.1
  */
@@ -45,10 +50,6 @@ public class ProgramExecutor {
     return running.get();
   }
 
-  /**
-   * Aborts the currently running program (if any) and issues an emergency stop
-   * to the robotic arm.
-   */
   public void abort() {
     abortRequested.set(true);
     Thread t = this.runnerThread;
@@ -58,14 +59,11 @@ public class ProgramExecutor {
     controller.emergencyStop();
   }
 
-  /**
-   * Verifies and runs {@code program} on a background daemon thread.
-   *
-   * @param program Program source text.
-   * @param ui Optional UI for status messages.
-   * @return {@code true} if execution started, {@code false} if already running or invalid.
-   */
   public boolean start(String program, SixDOFArmControllerUI ui) {
+    return start(program, ui, null);
+  }
+
+  public boolean start(String program, SixDOFArmControllerUI ui, Consumer<String> printSink) {
     if (program == null) {
       return false;
     }
@@ -79,7 +77,7 @@ public class ProgramExecutor {
             ? SixDOFArmResources.getString("COMMON_UNKNOWN")
             : pathname;
 
-    // Pre-run static verification + collision dry-run
+    // Pre-run static verification + trajectory collision dry-run
     PierinhoLanguage.VerificationResult verification = controller.verifyProgram(program);
     if (!verification.isValid()) {
       running.set(false);
@@ -95,27 +93,44 @@ public class ProgramExecutor {
       return false;
     }
 
+    Consumer<String> outputHandler = msg -> {
+      if (printSink != null) {
+        printSink.accept(msg);
+      }
+      if (ui != null) {
+        ui.notifyProgramMessage(Level.INFO, msg);
+      }
+    };
+
+    ArmDriver liveDriver = new ControllerArmDriver(controller);
+
     Thread runner = new Thread(() -> {
       try {
-        PierinhoLanguage lang = new PierinhoLanguage(controller);
         controller.log(Level.INFO, "LOG_EXECUTING_PROGRAM", displayPath);
         if (ui != null) {
           ui.notifyProgramMessage(Level.INFO, "LOG_EXECUTING_PROGRAM", displayPath);
         }
 
-        boolean aborted = false;
-        for (PierinhoLanguage.Instruction inst : verification.getInstructions()) {
-          if (abortRequested.get() || Thread.currentThread().isInterrupted()) {
-            aborted = true;
-            break;
+        PihoInterpreter interpreter = new PihoInterpreter(
+                liveDriver,
+                controller.getSensorRegistry(),
+                false,
+                abortRequested::get,
+                outputHandler
+        );
+
+        boolean completed;
+        try {
+          completed = interpreter.execute(verification.getStatements());
+        } catch (PihoException ex) {
+          controller.log(Level.SEVERE, ex.getMessage());
+          if (ui != null) {
+            ui.notifyProgramMessage(Level.SEVERE, ex.getMessage());
           }
-          if (!lang.executeInstruction(inst)) {
-            aborted = true;
-            break;
-          }
+          completed = false;
         }
 
-        if (aborted) {
+        if (!completed) {
           controller.log(Level.SEVERE, "LOG_ABORTED_PROGRAM", displayPath);
           if (ui != null) {
             ui.notifyProgramMessage(Level.SEVERE, "LOG_ABORTED_PROGRAM", displayPath);
@@ -135,5 +150,93 @@ public class ProgramExecutor {
     this.runnerThread = runner;
     runner.start();
     return true;
+  }
+
+  private static final class ControllerArmDriver implements ArmDriver {
+    private final SixDOFArmController ctrl;
+
+    ControllerArmDriver(SixDOFArmController ctrl) {
+      this.ctrl = ctrl;
+    }
+
+    @Override
+    public ArmPose getCurrentPose() {
+      return ctrl.getCurrentPose();
+    }
+
+    @Override
+    public CollisionDetector getGeometry() {
+      return ctrl.getCollisionDetector();
+    }
+
+    @Override
+    public boolean moveShoulderHorizontal(int deg) {
+      ctrl.moveShoulderHorizontally(deg);
+      return true;
+    }
+
+    @Override
+    public boolean moveShoulderVertical(int deg) {
+      return ctrl.moveShoulderVertically(deg);
+    }
+
+    @Override
+    public boolean moveElbowVertical(int deg) {
+      return ctrl.moveElbowVertically(deg);
+    }
+
+    @Override
+    public boolean rotateWrist(int deg) {
+      ctrl.rotateWrist(deg);
+      return true;
+    }
+
+    @Override
+    public boolean moveWristVertical(int deg) {
+      return ctrl.moveWristVertically(deg);
+    }
+
+    @Override
+    public boolean setClamp(int deg) {
+      ctrl.setClamp(deg);
+      return true;
+    }
+
+    @Override
+    public boolean openClamp() {
+      ctrl.openClamp();
+      return true;
+    }
+
+    @Override
+    public boolean closeClamp() {
+      ctrl.closeClamp();
+      return true;
+    }
+
+    @Override
+    public boolean moveToPose(ArmPose pose) {
+      return ctrl.moveToPose(pose);
+    }
+
+    @Override
+    public boolean moveToCartesian(double x, double y, double z, double pitchDeg) {
+      return ctrl.moveToCartesian(x, y, z, pitchDeg);
+    }
+
+    @Override
+    public void setSpeed(int speedPercent) {
+      ctrl.setSpeed(speedPercent);
+    }
+
+    @Override
+    public void relax() {
+      ctrl.relaxServos();
+    }
+
+    @Override
+    public void stop() {
+      ctrl.emergencyStop();
+    }
   }
 }

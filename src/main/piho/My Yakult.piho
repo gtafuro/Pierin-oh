@@ -1,21 +1,24 @@
-# My Yacult
-# Author: Gabriele Tafuro
-# Date: 1 November 2020
-# Grabs a Yakult jar and moves it on right hand site.
-# This does not want to be some kind of advertisement, it was the first thing I tried to lift with the robotic arm!
+// My Yakult (Pierin-oh! Script 2.0)
+// Grabs a Yakult bottle and moves it to the right-hand side.
 
-# Open clamp
-CO
-# Move wrist
-WR-90
-SV
-SH
-SV90
-EV
-WV45
-CS70
-WV
-SH45
-WV45
-CO
-SV0
+arm.speed(70)
+arm.home()
+arm.open()
+arm.wr(-90)
+
+// Reach forward and grab
+arm.sv(45)
+arm.ev(45)
+arm.wv(0)
+arm.clamp(70)
+wait(300)
+
+// Lift, rotate right, and release
+arm.sv(20)
+arm.sh(45)
+arm.sv(45)
+arm.open()
+wait(200)
+
+arm.park()
+arm.relax()

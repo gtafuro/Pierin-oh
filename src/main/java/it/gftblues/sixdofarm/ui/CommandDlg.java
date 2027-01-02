@@ -109,14 +109,17 @@ public class CommandDlg extends javax.swing.JDialog {
     okBtn = new javax.swing.JButton();
     cancelBtn = new javax.swing.JButton();
     presetCombo = new javax.swing.JComboBox<>(new String[]{
-      "-- Extended .piho commands --",
-      "WAIT 500",
-      "SPEED 75",
-      "POSE HOME",
-      "POSE PARK",
-      "RELAX",
-      "MOVE 0,0,0,0,0,50",
-      "REPEAT 2\n  \nEND"
+      "-- Pierin-oh! Script 2.0 snippets --",
+      "arm.home()",
+      "arm.park()",
+      "arm.relax()",
+      "arm.speed(75)",
+      "arm.move(0, 0, 0, 0, 0, 50)",
+      "arm.goto(vec3(0.0, 0.22, 0.16), 90)",
+      "wait(500)",
+      "wait_until(sensor.read(\"distance\") < 0.15, 5000)",
+      "repeat (3) {\n  arm.sh(20)\n  wait(250)\n  arm.sh(-20)\n}",
+      "fn step(target) {\n  arm.goto(target, 90)\n}"
     });
 
     setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
@@ -515,8 +518,7 @@ public class CommandDlg extends javax.swing.JDialog {
     }
     if (cmd[PierinhoLanguage.COMMAND_ERROR] == null) {
       okBtn.setEnabled(true);
-      String amountText = (pc != null && pc.hasParameter()) ? cmd[PierinhoLanguage.COMMAND_AMOUNT] : "";
-      commandLabel.setText(cmd[PierinhoLanguage.COMMAND_ACTION] + amountText);
+      commandLabel.setText(formatScriptCall(cmd[PierinhoLanguage.COMMAND_ACTION], cmd[PierinhoLanguage.COMMAND_AMOUNT]));
       errorLabel.setText(" ");
     } else {
       okBtn.setEnabled(false);
@@ -524,6 +526,23 @@ public class CommandDlg extends javax.swing.JDialog {
       errorLabel.setText(
               SixDOFArmResources.getString(cmd[PierinhoLanguage.COMMAND_ERROR])
       );
+    }
+  }
+
+  private static String formatScriptCall(String action, String amount) {
+    if (action == null) {
+      return "";
+    }
+    switch (action) {
+      case Shoulder.ACTION_SH: return "arm.sh(" + amount + ")";
+      case Shoulder.ACTION_SV: return "arm.sv(" + amount + ")";
+      case Elbow.ACTION_EV:    return "arm.ev(" + amount + ")";
+      case Wrist.ACTION_WR:    return "arm.wr(" + amount + ")";
+      case Wrist.ACTION_WV:    return "arm.wv(" + amount + ")";
+      case Clamp.ACTION_CO:    return "arm.open()";
+      case Clamp.ACTION_CC:    return "arm.close()";
+      case Clamp.ACTION_CS:    return "arm.clamp(" + amount + ")";
+      default:                 return action + amount;
     }
   }
 

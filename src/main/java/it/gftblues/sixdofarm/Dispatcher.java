@@ -21,6 +21,7 @@ package it.gftblues.sixdofarm;
 
 import it.gftblues.sixdofarm.controllers.SerialCommunicator;
 import it.gftblues.sixdofarm.controllers.SerialCommunicatorListener;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -73,6 +74,7 @@ public class Dispatcher implements SerialCommunicatorListener {
   private static final AtomicLong NEXT_ID_COUNTER = new AtomicLong(1L);
 
   private final SixDOFArmController armController;
+  private volatile SensorRegistry sensorRegistry;
   private volatile int timeBetweenCommands = SixDOFArmConfiguration.DEFAULT_TIME_BETWEEN_COMMANDS;
   private volatile int ackTimeoutMs = SixDOFArmConfiguration.DEFAULT_ACK_TIMEOUT_MS;
   private volatile boolean ackFlowControl = true;
@@ -226,6 +228,14 @@ public class Dispatcher implements SerialCommunicatorListener {
     }
   }
 
+  public void setSensorRegistry(SensorRegistry sensorRegistry) {
+    this.sensorRegistry = sensorRegistry;
+  }
+
+  public SensorRegistry getSensorRegistry() {
+    return sensorRegistry;
+  }
+
   public boolean isSimulation() {
     return simulation;
   }
@@ -363,7 +373,11 @@ public class Dispatcher implements SerialCommunicatorListener {
       char curr = inFlow.charAt(pos);
       if (curr == LF) {
         if (ignored.length() > 0) {
-          logController(Level.INFO, INFO_IGNORED_DATA_FROM_ARM, ignored.toString());
+          String line = ignored.toString();
+          SensorRegistry reg = this.sensorRegistry;
+          if (reg == null || !reg.parseSerialTelemetry(line)) {
+            logController(Level.INFO, INFO_IGNORED_DATA_FROM_ARM, line);
+          }
           ignored.setLength(0);
         }
         composingId = false;
