@@ -274,6 +274,8 @@ Additional firmware commands supported directly over serial:
 
 Pierin-oh! includes a modern, robotics-first scripting language (`it.gftblues.sixdofarm.lang`) with lexical variables, math expressions, first-class `vec3`/`pose`/list types, conditionals, loops, functions, inverse kinematics, and reactive sensor primitives. Pressing **Verify** runs a full dry-run simulation against `CollisionDetector` (with infinite-loop and call-depth guards) before touching physical servos.
 
+> Full language manual & reference (IT): **[docs/PIHO_2_0.md](docs/PIHO_2_0.md)**
+
 * **Variables & types:** `let x = 10`, `const SAFE_Z = 0.24`, numbers, booleans (`true`/`false`), strings (`"..."`), lists (`[a, b]`), `vec3(x, y, z)` (with `.x`, `.y`, `.z`, `+`, `-`, `*`), and `pose(sh, sv, ev, wr, wv, cs)` (with `.sh`, `.sv`, `.ev`, `.wr`, `.wv`, `.cs`).
 * **Control flow:** `if (...) { ... } else if (...) { ... } else { ... }`, `while (...) { ... }`, `for (let i = 0; i < 3; i += 1) { ... }`, `for (let pt in list) { ... }`, `repeat (n) { ... }`, `break`, `continue`.
 * **Subroutines:** `fn name(p1, p2) { ... return value }` with local lexical scope and recursion protection.
@@ -293,7 +295,7 @@ Pierin-oh! includes a modern, robotics-first scripting language (`it.gftblues.si
 Example ([src/main/piho/Sensor Pick And Place.piho](src/main/piho/Sensor%20Pick%20And%20Place.piho)):
 
 ```js
-const SAFE_Z = 0.29
+const SAFE_Z = 0.28
 const PICK_Z = 0.24
 
 fn pick(target, grip) {
@@ -308,7 +310,7 @@ fn pick(target, grip) {
 
 arm.speed(75)
 arm.home()
-pick(vec3(0.0, 0.28, PICK_Z), 90)
+pick(vec3(0.0, 0.27, PICK_Z), 90)
 arm.park()
 arm.relax()
 ```
