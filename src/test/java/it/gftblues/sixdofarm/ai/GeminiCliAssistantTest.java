@@ -70,7 +70,7 @@ public class GeminiCliAssistantTest {
             640,
             480,
             cal,
-            code -> PierinhoLanguage.verify(code, cd, sr)
+            code -> PierinhoLanguage.verifyProgram(code, ArmPose.HOME, cd, sr)
     );
 
     assertTrue(res.isCliSucceeded());
@@ -107,7 +107,7 @@ public class GeminiCliAssistantTest {
             0,
             0,
             null,
-            code -> PierinhoLanguage.verify(code, cd, sr)
+            code -> PierinhoLanguage.verifyProgram(code, ArmPose.HOME, cd, sr)
     );
 
     assertEquals(2, calls.get());
