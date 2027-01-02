@@ -88,6 +88,18 @@ public class SixDOFArmConfiguration {
   private int ackTimeoutMs = DEFAULT_ACK_TIMEOUT_MS;
   private String logFilePathname = null;
 
+  private String serialPortName = "";
+  private int serialDataRate = 115200;
+  private int serialDataBits = 8;
+  private String serialParity = "None";
+  private int serialStopBits = 1;
+  private int serialTimeout = 2000;
+  private boolean simulationMode = false;
+  private boolean gamepadEnabled = false;
+  private int windowWidth = 980;
+  private int windowHeight = 680;
+  private int lastSelectedTab = 1;
+
   private ArmPose lastKnownPose = ArmPose.PARK;
   private final Map<String, JointCalibration> calibrations = createDefaultCalibrations();
 
@@ -149,6 +161,19 @@ public class SixDOFArmConfiguration {
     timeBetweenCommands = rhs.timeBetweenCommands;
     ackTimeoutMs = rhs.ackTimeoutMs;
     logFilePathname = rhs.logFilePathname;
+
+    serialPortName = rhs.serialPortName;
+    serialDataRate = rhs.serialDataRate;
+    serialDataBits = rhs.serialDataBits;
+    serialParity = rhs.serialParity;
+    serialStopBits = rhs.serialStopBits;
+    serialTimeout = rhs.serialTimeout;
+    simulationMode = rhs.simulationMode;
+    gamepadEnabled = rhs.gamepadEnabled;
+    windowWidth = rhs.windowWidth;
+    windowHeight = rhs.windowHeight;
+    lastSelectedTab = rhs.lastSelectedTab;
+
     lastKnownPose = rhs.lastKnownPose;
 
     calibrations.clear();
@@ -204,6 +229,22 @@ public class SixDOFArmConfiguration {
     if (logFilePathname != null) {
       props.setProperty("logFilePathname", logFilePathname);
     }
+
+    if (serialPortName != null) {
+      props.setProperty("serial.portName", serialPortName);
+    }
+    props.setProperty("serial.dataRate", Integer.toString(serialDataRate));
+    props.setProperty("serial.dataBits", Integer.toString(serialDataBits));
+    if (serialParity != null) {
+      props.setProperty("serial.parity", serialParity);
+    }
+    props.setProperty("serial.stopBits", Integer.toString(serialStopBits));
+    props.setProperty("serial.timeout", Integer.toString(serialTimeout));
+    props.setProperty("simulationMode", Boolean.toString(simulationMode));
+    props.setProperty("gamepad.enabled", Boolean.toString(gamepadEnabled));
+    props.setProperty("ui.windowWidth", Integer.toString(windowWidth));
+    props.setProperty("ui.windowHeight", Integer.toString(windowHeight));
+    props.setProperty("ui.lastSelectedTab", Integer.toString(lastSelectedTab));
 
     if (lastKnownPose != null) {
       props.setProperty("lastPose.SH", Integer.toString(lastKnownPose.getShoulderHorizontal()));
@@ -284,6 +325,24 @@ public class SixDOFArmConfiguration {
     if (logPath != null && !logPath.isBlank()) {
       conf.setLogFilePathname(logPath);
     }
+
+    String portName = props.getProperty("serial.portName");
+    if (portName != null) {
+      conf.setSerialPortName(portName);
+    }
+    conf.setSerialDataRate(parseInt(props.getProperty("serial.dataRate"), conf.serialDataRate));
+    conf.setSerialDataBits(parseInt(props.getProperty("serial.dataBits"), conf.serialDataBits));
+    String parity = props.getProperty("serial.parity");
+    if (parity != null && !parity.isBlank()) {
+      conf.setSerialParity(parity);
+    }
+    conf.setSerialStopBits(parseInt(props.getProperty("serial.stopBits"), conf.serialStopBits));
+    conf.setSerialTimeout(parseInt(props.getProperty("serial.timeout"), conf.serialTimeout));
+    conf.setSimulationMode(parseBoolean(props.getProperty("simulationMode"), conf.simulationMode));
+    conf.setGamepadEnabled(parseBoolean(props.getProperty("gamepad.enabled"), conf.gamepadEnabled));
+    conf.setWindowWidth(parseInt(props.getProperty("ui.windowWidth"), conf.windowWidth));
+    conf.setWindowHeight(parseInt(props.getProperty("ui.windowHeight"), conf.windowHeight));
+    conf.setLastSelectedTab(parseInt(props.getProperty("ui.lastSelectedTab"), conf.lastSelectedTab));
 
     ArmPose defPose = conf.getLastKnownPose();
     conf.setLastKnownPose(new ArmPose(
@@ -581,6 +640,110 @@ public class SixDOFArmConfiguration {
 
   public void setLogFilePathname(String pathname) {
     this.logFilePathname = pathname;
+  }
+
+  public String getSerialPortName() {
+    return serialPortName;
+  }
+
+  public void setSerialPortName(String serialPortName) {
+    this.serialPortName = serialPortName != null ? serialPortName.trim() : "";
+  }
+
+  public int getSerialDataRate() {
+    return serialDataRate;
+  }
+
+  public void setSerialDataRate(int serialDataRate) {
+    if (serialDataRate > 0) {
+      this.serialDataRate = serialDataRate;
+    }
+  }
+
+  public int getSerialDataBits() {
+    return serialDataBits;
+  }
+
+  public void setSerialDataBits(int serialDataBits) {
+    if (serialDataBits >= 5 && serialDataBits <= 8) {
+      this.serialDataBits = serialDataBits;
+    }
+  }
+
+  public String getSerialParity() {
+    return serialParity;
+  }
+
+  public void setSerialParity(String serialParity) {
+    if (serialParity != null && !serialParity.isBlank()) {
+      this.serialParity = serialParity.trim();
+    }
+  }
+
+  public int getSerialStopBits() {
+    return serialStopBits;
+  }
+
+  public void setSerialStopBits(int serialStopBits) {
+    if (serialStopBits == 1 || serialStopBits == 2) {
+      this.serialStopBits = serialStopBits;
+    }
+  }
+
+  public int getSerialTimeout() {
+    return serialTimeout;
+  }
+
+  public void setSerialTimeout(int serialTimeout) {
+    if (serialTimeout >= 100) {
+      this.serialTimeout = serialTimeout;
+    }
+  }
+
+  public boolean isSimulationMode() {
+    return simulationMode;
+  }
+
+  public void setSimulationMode(boolean simulationMode) {
+    this.simulationMode = simulationMode;
+  }
+
+  public boolean isGamepadEnabled() {
+    return gamepadEnabled;
+  }
+
+  public void setGamepadEnabled(boolean gamepadEnabled) {
+    this.gamepadEnabled = gamepadEnabled;
+  }
+
+  public int getWindowWidth() {
+    return windowWidth;
+  }
+
+  public void setWindowWidth(int windowWidth) {
+    if (windowWidth >= 700) {
+      this.windowWidth = windowWidth;
+    }
+  }
+
+  public int getWindowHeight() {
+    return windowHeight;
+  }
+
+  public void setWindowHeight(int windowHeight) {
+    if (windowHeight >= 540) {
+      this.windowHeight = windowHeight;
+    }
+  }
+
+  public int getLastSelectedTab() {
+    return lastSelectedTab;
+  }
+
+  public void setLastSelectedTab(int lastSelectedTab) {
+    if (lastSelectedTab >= 0) {
+      this.lastSelectedTab = lastSelectedTab;
+    }
   }
 
   public ArmPose getLastKnownPose() {

@@ -23,6 +23,7 @@ import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
 import it.gftblues.sixdofarm.controllers.FaceRecognitionDevice;
 import it.gftblues.utils.FileUtils;
 import it.gftblues.utils.ValidFilename;
+import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -34,6 +35,8 @@ import java.net.URL;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.imageio.ImageIO;
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -149,13 +152,12 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
     selectBtn = new JButton();
     playStopBtn = new JButton();
 
-    innerTab.setMaximumSize(new java.awt.Dimension(535, 462));
-    innerTab.setMinimumSize(new java.awt.Dimension(535, 462));
-    innerTab.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    innerTab.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+    innerTab.setLayout(new BorderLayout(0, 8));
 
-    videoCanvas.setMinimumSize(new java.awt.Dimension(160, 120));
+    videoCanvas.setMinimumSize(new java.awt.Dimension(320, 240));
     videoCanvas.setPreferredSize(new java.awt.Dimension(VIDEO_WIDTH, VIDEO_HEIGHT));
-    innerTab.add(videoCanvas, new org.netbeans.lib.awtextra.AbsoluteConstraints(10, 10, VIDEO_WIDTH, VIDEO_HEIGHT));
+    innerTab.add(videoCanvas, BorderLayout.CENTER);
 
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm");
     sourceLabel.setText(bundle.getString("TAB_VIDEO_SOURCE"));
@@ -181,75 +183,63 @@ public class SixDOFArmFaceRecognitionTab extends javax.swing.JPanel {
     sourceControlPanelLayout.setHorizontalGroup(
       sourceControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(sourceControlPanelLayout.createSequentialGroup()
-        .addContainerGap()
         .addComponent(sourceLabel)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(sourceCombo, javax.swing.GroupLayout.PREFERRED_SIZE, 185, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(sourceCombo, javax.swing.GroupLayout.PREFERRED_SIZE, 195, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(sourceDetailField, javax.swing.GroupLayout.DEFAULT_SIZE, 195, Short.MAX_VALUE)
+        .addComponent(sourceDetailField, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(openBridgeBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 75, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addContainerGap())
+        .addComponent(openBridgeBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE))
     );
     sourceControlPanelLayout.setVerticalGroup(
       sourceControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(sourceControlPanelLayout.createSequentialGroup()
-        .addContainerGap()
-        .addGroup(sourceControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-          .addComponent(sourceLabel)
-          .addComponent(sourceCombo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-          .addComponent(sourceDetailField, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-          .addComponent(openBridgeBtn))
-        .addContainerGap())
+      .addGroup(sourceControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+        .addComponent(sourceLabel)
+        .addComponent(sourceCombo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(sourceDetailField, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(openBridgeBtn))
     );
-    innerTab.add(sourceControlPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 366, 535, 40));
 
     classifierFilenameLabel.setText(bundle.getString("TAB_VIDEO_CLASSIFIER"));
     selectBtn.setText(bundle.getString("TAB_VIDEO_SELECT_BTN"));
     selectBtn.addActionListener(this::selectBtnActionPerformed);
+
+    playStopBtn.setMaximumSize(new java.awt.Dimension(40, 40));
+    playStopBtn.setMinimumSize(new java.awt.Dimension(40, 40));
+    playStopBtn.setPreferredSize(new java.awt.Dimension(40, 40));
+    playStopBtn.addActionListener(this::playStopBtnActionPerformed);
 
     javax.swing.GroupLayout videoControlPanelLayout = new javax.swing.GroupLayout(videoControlPanel);
     videoControlPanel.setLayout(videoControlPanelLayout);
     videoControlPanelLayout.setHorizontalGroup(
       videoControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(videoControlPanelLayout.createSequentialGroup()
-        .addContainerGap()
         .addComponent(classifierFilenameLabel)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(classifierFilename, javax.swing.GroupLayout.DEFAULT_SIZE, 297, Short.MAX_VALUE)
-        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-        .addComponent(selectBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 81, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addContainerGap())
+        .addComponent(classifierFilename, javax.swing.GroupLayout.DEFAULT_SIZE, 280, Short.MAX_VALUE)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(selectBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 90, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(playStopBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 40, javax.swing.GroupLayout.PREFERRED_SIZE))
     );
     videoControlPanelLayout.setVerticalGroup(
       videoControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(videoControlPanelLayout.createSequentialGroup()
-        .addContainerGap()
-        .addGroup(videoControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-          .addComponent(classifierFilenameLabel)
-          .addComponent(classifierFilename, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-          .addComponent(selectBtn))
-        .addContainerGap())
+      .addGroup(videoControlPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.CENTER)
+        .addComponent(classifierFilenameLabel)
+        .addComponent(classifierFilename, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(selectBtn)
+        .addComponent(playStopBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 40, javax.swing.GroupLayout.PREFERRED_SIZE))
     );
 
-    innerTab.add(videoControlPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 411, 480, 40));
+    JPanel bottomControls = new JPanel();
+    bottomControls.setLayout(new BoxLayout(bottomControls, BoxLayout.Y_AXIS));
+    bottomControls.add(sourceControlPanel);
+    bottomControls.add(javax.swing.Box.createVerticalStrut(6));
+    bottomControls.add(videoControlPanel);
+    innerTab.add(bottomControls, BorderLayout.SOUTH);
 
-    playStopBtn.setMaximumSize(new java.awt.Dimension(40, 40));
-    playStopBtn.setMinimumSize(new java.awt.Dimension(40, 40));
-    playStopBtn.setPreferredSize(new java.awt.Dimension(40, 40));
-    playStopBtn.addActionListener(this::playStopBtnActionPerformed);
-    innerTab.add(playStopBtn, new org.netbeans.lib.awtextra.AbsoluteConstraints(485, 411, -1, -1));
-
-    javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
-    this.setLayout(layout);
-    layout.setHorizontalGroup(
-      layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(innerTab, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-    );
-    layout.setVerticalGroup(
-      layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(innerTab, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-    );
+    setLayout(new BorderLayout());
+    add(innerTab, BorderLayout.CENTER);
   }
 
   private void updateSourceDetailUi() {

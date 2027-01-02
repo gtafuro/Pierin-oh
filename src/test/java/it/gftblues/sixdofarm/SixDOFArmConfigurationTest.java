@@ -49,6 +49,17 @@ public class SixDOFArmConfigurationTest {
     original.setGamepadInvertWR(true);
     original.setGamepadInvertWV(false);
     original.setGamepadInvertClamp(true);
+    original.setSerialPortName("ttyUSB0");
+    original.setSerialDataRate(115200);
+    original.setSerialDataBits(8);
+    original.setSerialParity("None");
+    original.setSerialStopBits(1);
+    original.setSerialTimeout(2500);
+    original.setSimulationMode(true);
+    original.setGamepadEnabled(true);
+    original.setWindowWidth(1100);
+    original.setWindowHeight(760);
+    original.setLastSelectedTab(2);
 
     Properties props = original.toProperties();
     SixDOFArmConfiguration restored = SixDOFArmConfiguration.fromProperties(props);
@@ -71,6 +82,17 @@ public class SixDOFArmConfigurationTest {
     assertTrue(restored.isGamepadInvertWR());
     assertFalse(restored.isGamepadInvertWV());
     assertTrue(restored.isGamepadInvertClamp());
+    assertEquals("ttyUSB0", restored.getSerialPortName());
+    assertEquals(115200, restored.getSerialDataRate());
+    assertEquals(8, restored.getSerialDataBits());
+    assertEquals("None", restored.getSerialParity());
+    assertEquals(1, restored.getSerialStopBits());
+    assertEquals(2500, restored.getSerialTimeout());
+    assertTrue(restored.isSimulationMode());
+    assertTrue(restored.isGamepadEnabled());
+    assertEquals(1100, restored.getWindowWidth());
+    assertEquals(760, restored.getWindowHeight());
+    assertEquals(2, restored.getLastSelectedTab());
   }
 
   @Test

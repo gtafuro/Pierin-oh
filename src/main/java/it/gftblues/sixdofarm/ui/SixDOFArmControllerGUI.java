@@ -22,6 +22,7 @@ package it.gftblues.sixdofarm.ui;
 import it.gftblues.sixdofarm.ArmPose;
 import it.gftblues.sixdofarm.Dimension;
 import it.gftblues.sixdofarm.controllers.SerialCommunicator;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -40,10 +41,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.DefaultCaret;
@@ -119,38 +124,22 @@ public class SixDOFArmControllerGUI
     videoTab.setLayout(new GridLayout(1, 1));
     mathsTab.setLayout(new GridLayout(1, 1));
     programTab.setLayout(new GridLayout(1, 1));
-//    controlTab.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
-    
+
     controlTab.setSliders();
-/*    clampHeight.setDocument(new FloatDocument());
-    elbowHeight.setDocument(new FloatDocument());
-    shoulderHeight.setDocument(new FloatDocument());
-    baseHeight.setDocument(new FloatDocument());*/
-    armController.notifyUIReady();
-    DefaultCaret caret;
-    caret = (DefaultCaret)feedback.getCaret();
-    caret.setUpdatePolicy(DefaultCaret.ALWAYS_UPDATE);
-
-    enablePad();
-
-/*    String portN = armController.getComPortName();
-    if (portN != null) {
-      comPortName.setSelectedItem(portN);
-    }
-    datarateModel.setSelectedItem(""+armController.getSerialDataRate());*/
-/*    dataBitsModel.setSelectedItem(""+armController.getSerialDataBit());
-    parityComboModel.setSelectedItem(""+armController.getSerialParity());
-    stopBitModel.setSelectedItem(""+armController.getSerialStopBit());
-    comTimeout.setText(""+armController.getSerialTimeout());*/
-    addWindowListener(this);
-    setAboutTab();
-    installGlobalEmergencyStopKey();
     tabbedPane.addTab(
             "",
             new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/clamp.png")),
             cartesianTab,
             SixDOFArmResources.getString("TAB_SIMULATOR_IK")
     );
+    armController.notifyUIReady();
+    DefaultCaret caret = (DefaultCaret) feedback.getCaret();
+    caret.setUpdatePolicy(DefaultCaret.ALWAYS_UPDATE);
+
+    enablePad();
+    addWindowListener(this);
+    setAboutTab();
+    installGlobalEmergencyStopKey();
     tabbedPane.addFocusListener(new FocusListener() {
       @Override
       public void focusGained(FocusEvent e) {
@@ -285,100 +274,31 @@ public class SixDOFArmControllerGUI
     feedback = new javax.swing.JTextArea();
 
     setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
-    setTitle("6 DOF Arm Controller");
-    setMinimumSize(new java.awt.Dimension(730, 555));
-    setResizable(false);
-    getContentPane().setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    setTitle("Pierin-oh! - 6 DOF Arm Controller");
+    setMinimumSize(new java.awt.Dimension(920, 660));
+    setResizable(true);
+    getContentPane().setLayout(new BorderLayout());
 
-    mainPanel.setMaximumSize(new java.awt.Dimension(715, 548));
-    mainPanel.setMinimumSize(new java.awt.Dimension(715, 548));
-    mainPanel.setPreferredSize(new java.awt.Dimension(715, 548));
-    mainPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    mainPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+    mainPanel.setLayout(new BorderLayout(10, 0));
 
     tabbedPane.setToolTipText("");
-    tabbedPane.setMaximumSize(new java.awt.Dimension(540, 508));
-    tabbedPane.setMinimumSize(new java.awt.Dimension(540, 508));
-    tabbedPane.setPreferredSize(new java.awt.Dimension(540, 508));
     tabbedPane.setRequestFocusEnabled(false);
 
     controlTab.setToolTipText("Controls");
-    controlTab.setMaximumSize(new java.awt.Dimension(525, 460));
-    controlTab.setMinimumSize(new java.awt.Dimension(525, 460));
-    controlTab.setPreferredSize(new java.awt.Dimension(525, 460));
-
-    javax.swing.GroupLayout controlTabLayout = new javax.swing.GroupLayout(controlTab);
-    controlTab.setLayout(controlTabLayout);
-    controlTabLayout.setHorizontalGroup(
-      controlTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    controlTabLayout.setVerticalGroup(
-      controlTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/target.png")), controlTab, "Controls"); // NOI18N
 
     serialTab.setToolTipText("Serial Ports");
-    serialTab.setPreferredSize(new java.awt.Dimension(525, 460));
-
-    javax.swing.GroupLayout serialTabLayout = new javax.swing.GroupLayout(serialTab);
-    serialTab.setLayout(serialTabLayout);
-    serialTabLayout.setHorizontalGroup(
-      serialTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    serialTabLayout.setVerticalGroup(
-      serialTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/serial.png")), serialTab, "Serial Ports"); // NOI18N
 
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
     gameControllerPanel.setToolTipText(bundle.getString("TAB_GAME_CONTROLLERS")); // NOI18N
-
-    javax.swing.GroupLayout gameControllerPanelLayout = new javax.swing.GroupLayout(gameControllerPanel);
-    gameControllerPanel.setLayout(gameControllerPanelLayout);
-    gameControllerPanelLayout.setHorizontalGroup(
-      gameControllerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    gameControllerPanelLayout.setVerticalGroup(
-      gameControllerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/game-controller.png")), gameControllerPanel, "Game Controllers"); // NOI18N
 
     videoTab.setToolTipText(bundle.getString("TAB_VIDEO")); // NOI18N
-
-    javax.swing.GroupLayout videoTabLayout = new javax.swing.GroupLayout(videoTab);
-    videoTab.setLayout(videoTabLayout);
-    videoTabLayout.setHorizontalGroup(
-      videoTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    videoTabLayout.setVerticalGroup(
-      videoTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/video.png")), videoTab, bundle.getString("TAB_VIDEO")); // NOI18N
 
     mathsTab.setToolTipText(bundle.getString("TAB_MATHS")); // NOI18N
-
-    javax.swing.GroupLayout mathsTabLayout = new javax.swing.GroupLayout(mathsTab);
-    mathsTab.setLayout(mathsTabLayout);
-    mathsTabLayout.setHorizontalGroup(
-      mathsTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    mathsTabLayout.setVerticalGroup(
-      mathsTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/maths.png")), mathsTab, "Maths"); // NOI18N
 
     programTab.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -389,100 +309,77 @@ public class SixDOFArmControllerGUI
         programTabFocusLost(evt);
       }
     });
-
-    javax.swing.GroupLayout programTabLayout = new javax.swing.GroupLayout(programTab);
-    programTab.setLayout(programTabLayout);
-    programTabLayout.setHorizontalGroup(
-      programTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 535, Short.MAX_VALUE)
-    );
-    programTabLayout.setVerticalGroup(
-      programTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGap(0, 462, Short.MAX_VALUE)
-    );
-
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/program.png")), programTab, bundle.getString("TAB_PROGRAM")); // NOI18N
 
     aboutTab.setToolTipText("");
-    aboutTab.setMaximumSize(null);
-    aboutTab.setPreferredSize(new java.awt.Dimension(500, 400));
-
-    aboutLabel.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+    aboutLabel.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
     aboutLabel.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/about-photo.jpg"))); // NOI18N
-    aboutLabel.setText("<html><span style=\"font-family:sans-serif;font-size:16pt;font-weight:bold;\">Pierinho! v 1.0</span> - GFT Blues</html>");
+    aboutLabel.setText("<html><span style=\"font-family:sans-serif;font-size:16pt;font-weight:bold;\">Pierin-oh! v 1.1</span> - GFT Blues</html>");
     aboutLabel.setToolTipText(GFTBLUES_VISIT);
-    aboutLabel.setVerticalAlignment(javax.swing.SwingConstants.TOP);
+    aboutLabel.setVerticalAlignment(javax.swing.SwingConstants.CENTER);
     aboutLabel.setHorizontalTextPosition(javax.swing.SwingConstants.CENTER);
     aboutLabel.setVerticalTextPosition(javax.swing.SwingConstants.BOTTOM);
-
-    javax.swing.GroupLayout aboutTabLayout = new javax.swing.GroupLayout(aboutTab);
-    aboutTab.setLayout(aboutTabLayout);
-    aboutTabLayout.setHorizontalGroup(
-      aboutTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(aboutLabel)
-    );
-    aboutTabLayout.setVerticalGroup(
-      aboutTabLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(aboutLabel, javax.swing.GroupLayout.DEFAULT_SIZE, 462, Short.MAX_VALUE)
-    );
+    aboutTab.setLayout(new BorderLayout());
+    aboutTab.add(aboutLabel, BorderLayout.CENTER);
 
     tabbedPane.addTab("", new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/about.png")), aboutTab, "About"); // NOI18N
 
-    mainPanel.add(tabbedPane, new org.netbeans.lib.awtextra.AbsoluteConstraints(5, 5, -1, -1));
+    mainPanel.add(tabbedPane, BorderLayout.CENTER);
 
-    feedbackPane.setMaximumSize(new java.awt.Dimension(165, 508));
-    feedbackPane.setMinimumSize(new java.awt.Dimension(165, 508));
-    feedbackPane.setPreferredSize(new java.awt.Dimension(165, 508));
-    feedbackPane.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    feedbackPane.setPreferredSize(new java.awt.Dimension(280, 600));
+    feedbackPane.setMinimumSize(new java.awt.Dimension(240, 400));
+    feedbackPane.setLayout(new BorderLayout(0, 6));
+
+    JPanel feedbackTop = new JPanel();
+    feedbackTop.setLayout(new BoxLayout(feedbackTop, BoxLayout.Y_AXIS));
 
     emergencyStopBtn = new JButton(SixDOFArmResources.getString("EMERGENCY_STOP_BTN"));
     emergencyStopBtn.setBackground(new Color(200, 35, 51));
     emergencyStopBtn.setForeground(Color.WHITE);
-    emergencyStopBtn.setFont(emergencyStopBtn.getFont().deriveFont(Font.BOLD, 11f));
+    emergencyStopBtn.setFont(emergencyStopBtn.getFont().deriveFont(Font.BOLD, 12f));
     emergencyStopBtn.setOpaque(true);
+    emergencyStopBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+    emergencyStopBtn.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 36));
+    emergencyStopBtn.setPreferredSize(new java.awt.Dimension(260, 36));
     emergencyStopBtn.addActionListener(evt -> triggerEmergencyStop());
-    feedbackPane.add(emergencyStopBtn, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 160, 30));
+    feedbackTop.add(emergencyStopBtn);
+    feedbackTop.add(Box.createVerticalStrut(8));
 
     commandLabel.setText("Command:");
-    commandLabel.setMaximumSize(new java.awt.Dimension(160, 14));
-    commandLabel.setMinimumSize(new java.awt.Dimension(160, 14));
-    commandLabel.setPreferredSize(new java.awt.Dimension(160, 14));
-    feedbackPane.add(commandLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 36, -1, -1));
+    commandLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    feedbackTop.add(commandLabel);
+    feedbackTop.add(Box.createVerticalStrut(3));
 
-    command.setMaximumSize(new java.awt.Dimension(160, 22));
-    command.setMinimumSize(new java.awt.Dimension(160, 22));
-    command.setPreferredSize(new java.awt.Dimension(160, 22));
+    command.setAlignmentX(Component.LEFT_ALIGNMENT);
+    command.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 28));
     command.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         commandActionPerformed(evt);
       }
     });
-    feedbackPane.add(command, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 54, -1, -1));
+    feedbackTop.add(command);
+    feedbackTop.add(Box.createVerticalStrut(8));
 
     feedbackLabel.setText("Feedback:");
-    feedbackLabel.setMaximumSize(new java.awt.Dimension(160, 14));
-    feedbackLabel.setMinimumSize(new java.awt.Dimension(160, 14));
-    feedbackLabel.setPreferredSize(new java.awt.Dimension(160, 14));
-    feedbackPane.add(feedbackLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 84, -1, -1));
+    feedbackLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    feedbackTop.add(feedbackLabel);
 
-    feedbackScroll.setMaximumSize(new java.awt.Dimension(160, 404));
-    feedbackScroll.setMinimumSize(new java.awt.Dimension(160, 404));
-    feedbackScroll.setPreferredSize(new java.awt.Dimension(160, 404));
+    feedbackPane.add(feedbackTop, BorderLayout.NORTH);
 
-    feedback.setColumns(17);
+    feedback.setColumns(24);
     feedback.setRows(22);
     feedback.setTabSize(2);
-    feedback.setMaximumSize(new java.awt.Dimension(156, 404));
-    feedback.setMinimumSize(new java.awt.Dimension(156, 404));
+    feedback.setEditable(false);
+    feedback.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
     feedbackScroll.setViewportView(feedback);
+    feedbackPane.add(feedbackScroll, BorderLayout.CENTER);
 
-    feedbackPane.add(feedbackScroll, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 102, -1, -1));
+    mainPanel.add(feedbackPane, BorderLayout.EAST);
 
-    mainPanel.add(feedbackPane, new org.netbeans.lib.awtextra.AbsoluteConstraints(550, 5, -1, -1));
+    getContentPane().add(mainPanel, BorderLayout.CENTER);
 
-    getContentPane().add(mainPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
-
-    pack();
+    setSize(980, 680);
+    setLocationRelativeTo(null);
   }// </editor-fold>//GEN-END:initComponents
 
   private void commandActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_commandActionPerformed
@@ -695,11 +592,31 @@ public class SixDOFArmControllerGUI
   }
 
   @Override
+  public void setSimulationMode(boolean enabled) {
+    runOnEdt(() -> {
+      serialTab.setSimulationMode(enabled);
+      enablePad();
+    });
+  }
+
+  @Override
+  public void applyWindowPreferences(int width, int height, int selectedTab) {
+    runOnEdt(() -> {
+      setSize(Math.max(920, width), Math.max(660, height));
+      if (selectedTab >= 0 && selectedTab < tabbedPane.getTabCount()) {
+        tabbedPane.setSelectedIndex(selectedTab);
+      }
+      setLocationRelativeTo(null);
+    });
+  }
+
+  @Override
   public void windowOpened(WindowEvent e) {
   }
 
   @Override
   public void windowClosing(WindowEvent e) {
+    armController.updateWindowPreferences(getWidth(), getHeight(), tabbedPane.getSelectedIndex());
     armController.shutdown();
     System.exit(0);
   }

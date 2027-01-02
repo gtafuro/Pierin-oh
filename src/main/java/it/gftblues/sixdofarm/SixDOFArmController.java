@@ -173,11 +173,13 @@ public class SixDOFArmController
     this.dispatcher.setSensorRegistry(this.sensorRegistry);
     this.dispatcher.setTimeBetweenCommands(config.getTimeBetweenCommands());
     this.dispatcher.setAckTimeoutMs(config.getAckTimeoutMs());
+    this.dispatcher.setSimulation(config.isSimulationMode());
     if (this.comm != null) {
       this.comm.addListener(this);
       this.dispatcher.setComm(this.comm);
     }
 
+    this.useGameControllers = config.isGamepadEnabled();
     this.gameController = gameController;
     if (this.gameController != null) {
       if (!this.gameController.getControllerNames().isEmpty()) {
@@ -287,7 +289,48 @@ public class SixDOFArmController
 
   @Override
   public String getSerialPortName() {
+    String preferred = config.getSerialPortName();
+    if (preferred != null && !preferred.isBlank()) {
+      for (String avail : getSerialPortNames()) {
+        if (preferred.equals(avail)) {
+          return preferred;
+        }
+      }
+    }
     return comm != null ? comm.getComPortName() : null;
+  }
+
+  private void captureSerialSettingsFromUI() {
+    if (ui == null) {
+      return;
+    }
+    try {
+      String port = ui.getSerialPortName();
+      if (port != null && !port.isBlank() && !port.equals(getNoPortAvailableString())) {
+        config.setSerialPortName(port);
+      }
+      int rate = ui.getSerialDataRate();
+      if (rate > 0) {
+        config.setSerialDataRate(rate);
+      }
+      config.setSerialDataBits(ui.getSerialDataBit());
+      SerialCommunicator.Parity parity = ui.getSerialParity();
+      if (parity != null) {
+        config.setSerialParity(parity.name());
+      }
+      config.setSerialStopBits(ui.getSerialStopBit());
+      config.setSerialTimeout(ui.getSerialTimeout());
+    } catch (Exception ignored) {
+      // Ignore transient UI formatting issues during early init/shutdown
+    }
+  }
+
+  private void persistConfigurationQuietly() {
+    try {
+      configStore.save(config);
+    } catch (IOException ex) {
+      logger.log(Level.WARNING, "Could not persist configuration", ex);
+    }
   }
 
   @Override
@@ -296,6 +339,8 @@ public class SixDOFArmController
       return;
     }
     try {
+      captureSerialSettingsFromUI();
+      persistConfigurationQuietly();
       comm.setComPortName(ui.getSerialPortName());
       comm.setDataBit(ui.getSerialDataBit());
       comm.setDataRate(ui.getSerialDataRate());
@@ -399,9 +444,11 @@ public class SixDOFArmController
 
   @Override
   public void setSimulationMode(boolean enabled) {
+    config.setSimulationMode(enabled);
     if (dispatcher != null) {
       dispatcher.setSimulation(enabled);
     }
+    persistConfigurationQuietly();
   }
 
   @Override
@@ -690,6 +737,8 @@ public class SixDOFArmController
   @Override
   public void enableGameControllers(boolean enable) {
     useGameControllers = enable;
+    config.setGamepadEnabled(enable);
+    persistConfigurationQuietly();
   }
 
   @Override
@@ -764,6 +813,14 @@ public class SixDOFArmController
       default:
         break;
     }
+    persistConfigurationQuietly();
+  }
+
+  @Override
+  public void updateWindowPreferences(int width, int height, int selectedTab) {
+    config.setWindowWidth(width);
+    config.setWindowHeight(height);
+    config.setLastSelectedTab(selectedTab);
   }
 
   @Override
@@ -784,12 +841,22 @@ public class SixDOFArmController
 
   @Override
   public void notifyUIReady() {
-    ui.setSerialPortName(getSerialPortName());
-    ui.setSerialDataRate(115200);
-    ui.setSerialDataBit(8);
-    ui.setSerialParity(SerialCommunicator.Parity.None);
-    ui.setSerialStopBit(1);
-    ui.setSerialTimeout(2000);
+    String selectedPort = getSerialPortName();
+    if (selectedPort != null) {
+      ui.setSerialPortName(selectedPort);
+    }
+    ui.setSerialDataRate(config.getSerialDataRate());
+    ui.setSerialDataBit(config.getSerialDataBits());
+    SerialCommunicator.Parity parity;
+    try {
+      parity = SerialCommunicator.Parity.valueOf(config.getSerialParity());
+    } catch (IllegalArgumentException ex) {
+      parity = SerialCommunicator.Parity.None;
+    }
+    ui.setSerialParity(parity);
+    ui.setSerialStopBit(config.getSerialStopBits());
+    ui.setSerialTimeout(config.getSerialTimeout());
+    ui.setSimulationMode(config.isSimulationMode());
 
     ui.setTimeBetweenCommands(config.getTimeBetweenCommands());
     ui.setLogFilePathname(config.getLogFilePathname());
@@ -801,7 +868,13 @@ public class SixDOFArmController
             getVideoBridgeUrl()
     );
     ui.setUseFaceRecognition(useFaceRecognition);
+    ui.setGameControllerEnabled(useGameControllers);
     ui.refreshGameControllers();
+    ui.applyWindowPreferences(
+            config.getWindowWidth(),
+            config.getWindowHeight(),
+            config.getLastSelectedTab()
+    );
 
     ui.setGravity(config.getGravity());
     ui.setClampLength(config.getClampLength());
@@ -880,6 +953,7 @@ public class SixDOFArmController
         }
       }
     }
+    persistConfigurationQuietly();
   }
 
   @Override
@@ -896,10 +970,14 @@ public class SixDOFArmController
     if (recognizer != null) {
       recognizer.setClassifierName(absolutePath);
     }
+    persistConfigurationQuietly();
   }
 
   @Override
   public void shutdown() {
+    captureSerialSettingsFromUI();
+    config.setGamepadEnabled(useGameControllers);
+    config.setSimulationMode(isSimulationMode());
     useGameControllers = false;
     useFaceRecognition = false;
     if (programExecutor.isRunning()) {
@@ -912,11 +990,7 @@ public class SixDOFArmController
       recognizer.stopRecognition();
     }
     config.setLastKnownPose(armState.getPose());
-    try {
-      configStore.save(config);
-    } catch (IOException ex) {
-      logger.log(Level.WARNING, "Could not persist last arm pose on shutdown", ex);
-    }
+    persistConfigurationQuietly();
     dispatcher.shutdown();
     if (comm != null && comm.isConnected()) {
       comm.close();

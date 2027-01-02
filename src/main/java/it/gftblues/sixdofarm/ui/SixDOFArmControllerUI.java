@@ -284,6 +284,18 @@ public interface SixDOFArmControllerUI {
   }
 
   /**
+   * Synchronizes the Simulation Mode checkbox state in the Serial tab.
+   */
+  public default void setSimulationMode(boolean enabled) {
+  }
+
+  /**
+   * Restores persisted window size and active tab index.
+   */
+  public default void applyWindowPreferences(int width, int height, int selectedTab) {
+  }
+
+  /**
    * @deprecated Use {@link #setGameControllerEnabled(boolean)} instead.
    */
   @Deprecated

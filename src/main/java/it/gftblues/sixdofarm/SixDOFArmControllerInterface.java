@@ -182,6 +182,12 @@ public interface SixDOFArmControllerInterface {
   }
 
   /**
+   * Persists the user's current window dimensions and active tab index.
+   */
+  public default void updateWindowPreferences(int width, int height, int selectedTab) {
+  }
+
+  /**
    * @deprecated Use {@link #areGameControllersEnabled()} instead.
    */
   @Deprecated

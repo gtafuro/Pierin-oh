@@ -104,10 +104,17 @@ public class SerialCommunicator implements SerialPortDataListener {
   }
 
   private String getFirstSerial() {
-    if (!serialPorts.isEmpty()) {
-      return serialPorts.keySet().iterator().next();
+    if (serialPorts.isEmpty()) {
+      return null;
     }
-    return null;
+    // Prefer real USB/Arduino serial devices over dummy Linux ttyS* ports
+    for (String name : serialPorts.keySet()) {
+      if (name != null && (name.startsWith("ttyUSB") || name.startsWith("ttyACM")
+              || name.startsWith("cu.usb") || name.startsWith("COM"))) {
+        return name;
+      }
+    }
+    return serialPorts.keySet().iterator().next();
   }
 
   public void writeToPort(String command) {
