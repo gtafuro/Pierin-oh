@@ -69,15 +69,15 @@ public class PihoScriptTest {
   public void testVec3PoseListsForInAndInverseKinematics() {
     String script = String.join("\n",
             "arm.home()",
-            "let offset = vec3(0.0, 0.0, 0.04)",
-            "let base = vec3(0.0, 0.22, 0.16)",
+            "let offset = vec3(0.0, 0.0, 0.05)",
+            "let base = vec3(0.0, 0.28, 0.24)",
             "let waypoints = [base + offset, base, base + offset]",
             "for (let pt in waypoints) {",
-            "  arm.goto(pt, 70)",
+            "  arm.goto(pt, 90)",
             "}",
             "let cur = arm.pose()",
             "let pos = arm.position()",
-            "print(\"z_ok=\", pos.z > 0.18, \"sh=\", cur.sh)"
+            "print(\"z_ok=\", pos.z > 0.27, \"sh=\", cur.sh)"
     );
 
     List<String> outputs = new ArrayList<>();

@@ -293,22 +293,22 @@ Pierin-oh! includes a modern, robotics-first scripting language (`it.gftblues.si
 Example ([src/main/piho/Sensor Pick And Place.piho](src/main/piho/Sensor%20Pick%20And%20Place.piho)):
 
 ```js
-const SAFE_Z = 0.24
-const PICK_Z = 0.16
+const SAFE_Z = 0.29
+const PICK_Z = 0.24
 
 fn pick(target, grip) {
     let above = vec3(target.x, target.y, SAFE_Z)
-    arm.goto(above, 70)
+    arm.goto(above, 90)
     arm.open()
-    arm.goto(target, 70)
+    arm.goto(target, 90)
     arm.clamp(grip)
     wait(250)
-    arm.goto(above, 70)
+    arm.goto(above, 90)
 }
 
 arm.speed(75)
 arm.home()
-pick(vec3(0.0, 0.22, PICK_Z), 70)
+pick(vec3(0.0, 0.28, PICK_Z), 90)
 arm.park()
 arm.relax()
 ```

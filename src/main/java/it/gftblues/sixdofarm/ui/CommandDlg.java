@@ -115,7 +115,7 @@ public class CommandDlg extends javax.swing.JDialog {
       "arm.relax()",
       "arm.speed(75)",
       "arm.move(0, 0, 0, 0, 0, 50)",
-      "arm.goto(vec3(0.0, 0.22, 0.16), 90)",
+      "arm.goto(vec3(0.0, 0.28, 0.24), 90)",
       "wait(500)",
       "wait_until(sensor.read(\"distance\") < 0.15, 5000)",
       "repeat (3) {\n  arm.sh(20)\n  wait(250)\n  arm.sh(-20)\n}",
