@@ -193,6 +193,12 @@ public class SixDOFArmController
       this.recognizer = null;
     }
     if (this.recognizer != null) {
+      this.recognizer.setVideoSourceMode(
+              FaceRecognitionDevice.VideoSourceMode.parse(config.getVideoSourceMode()));
+      this.recognizer.setCameraIndex(config.getVideoCameraIndex());
+      this.recognizer.setStreamUrl(config.getVideoStreamUrl());
+      this.recognizer.setBridgePort(config.getVideoBridgePort());
+      this.recognizer.setStatusConsumer(msg -> notifyMessage(msg + "\n"));
       this.recognizer.addFaceRecognitionDeviceListener(this);
     }
 
@@ -664,6 +670,12 @@ public class SixDOFArmController
     ui.setTimeBetweenCommands(config.getTimeBetweenCommands());
     ui.setLogFilePathname(config.getLogFilePathname());
     ui.setClassifierFilename(config.getOpencvClassifierPathname());
+    ui.setVideoSource(
+            config.getVideoSourceMode(),
+            config.getVideoCameraIndex(),
+            config.getVideoStreamUrl(),
+            getVideoBridgeUrl()
+    );
     ui.setUseFaceRecognition(useFaceRecognition);
 
     ui.setGravity(config.getGravity());
@@ -693,13 +705,23 @@ public class SixDOFArmController
   public void useFaceRecognition(boolean use) {
     useFaceRecognition = use;
     if (recognizer == null) {
+      if (use && ui != null) {
+        ui.videoHasStopped();
+      }
+      useFaceRecognition = false;
       return;
     }
     if (useFaceRecognition) {
       smoothedFaceX = Double.NaN;
       smoothedFaceY = Double.NaN;
       if (!recognizer.isRunning()) {
-        recognizer.startRecognition();
+        boolean started = recognizer.startRecognition();
+        if (!started) {
+          useFaceRecognition = false;
+          if (ui != null) {
+            ui.videoHasStopped();
+          }
+        }
       }
     } else {
       recognizer.stopRecognition();
@@ -707,6 +729,40 @@ public class SixDOFArmController
         ui.videoHasStopped();
       }
     }
+  }
+
+  @Override
+  public void setVideoSource(String mode, int cameraIndex, String streamUrl) {
+    FaceRecognitionDevice.VideoSourceMode parsed = FaceRecognitionDevice.VideoSourceMode.parse(mode);
+    config.setVideoSourceMode(parsed.name());
+    config.setVideoCameraIndex(cameraIndex);
+    config.setVideoStreamUrl(streamUrl);
+    if (recognizer != null) {
+      boolean wasRunning = recognizer.isRunning();
+      if (wasRunning) {
+        recognizer.stopRecognition();
+      }
+      recognizer.setVideoSourceMode(parsed);
+      recognizer.setCameraIndex(cameraIndex);
+      recognizer.setStreamUrl(streamUrl);
+      if (wasRunning && useFaceRecognition) {
+        boolean restarted = recognizer.startRecognition();
+        if (!restarted) {
+          useFaceRecognition = false;
+          if (ui != null) {
+            ui.videoHasStopped();
+          }
+        }
+      }
+    }
+  }
+
+  @Override
+  public String getVideoBridgeUrl() {
+    if (recognizer != null) {
+      return recognizer.getBridgeUrl();
+    }
+    return "http://localhost:" + config.getVideoBridgePort();
   }
 
   @Override

@@ -675,6 +675,11 @@ public class SixDOFArmControllerGUI
   }
 
   @Override
+  public void setVideoSource(String mode, int cameraIndex, String streamUrl, String bridgeUrl) {
+    runOnEdt(() -> videoTab.setVideoSource(mode, cameraIndex, streamUrl, bridgeUrl));
+  }
+
+  @Override
   public boolean isGameControllerEnabled() {
     return gameControllerTab.isGameControllerEnabled();
   }

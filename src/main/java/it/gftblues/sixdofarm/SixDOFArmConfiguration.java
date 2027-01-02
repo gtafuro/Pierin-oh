@@ -53,6 +53,10 @@ public class SixDOFArmConfiguration {
 
   private double gravity = EARTH_GRAVITY;
   private String opencvClassifierPathname = "lbpcascade_frontalface.xml";
+  private String videoSourceMode = "LOCAL_CAMERA";
+  private int videoCameraIndex = 0;
+  private String videoStreamUrl = "";
+  private int videoBridgePort = 8765;
   private double baseHeight = 0.135d;
   private double shoulderLength = 0.105d;
   private double elbowLength = 0.100d;
@@ -104,6 +108,10 @@ public class SixDOFArmConfiguration {
   public SixDOFArmConfiguration(SixDOFArmConfiguration rhs) {
     gravity = rhs.gravity;
     opencvClassifierPathname = rhs.opencvClassifierPathname;
+    videoSourceMode = rhs.videoSourceMode;
+    videoCameraIndex = rhs.videoCameraIndex;
+    videoStreamUrl = rhs.videoStreamUrl;
+    videoBridgePort = rhs.videoBridgePort;
 
     baseHeight = rhs.baseHeight;
     shoulderLength = rhs.shoulderLength;
@@ -143,6 +151,14 @@ public class SixDOFArmConfiguration {
     if (opencvClassifierPathname != null) {
       props.setProperty("opencvClassifierPathname", opencvClassifierPathname);
     }
+    if (videoSourceMode != null) {
+      props.setProperty("videoSourceMode", videoSourceMode);
+    }
+    props.setProperty("videoCameraIndex", Integer.toString(videoCameraIndex));
+    if (videoStreamUrl != null) {
+      props.setProperty("videoStreamUrl", videoStreamUrl);
+    }
+    props.setProperty("videoBridgePort", Integer.toString(videoBridgePort));
     props.setProperty("baseHeight", Double.toString(baseHeight));
     props.setProperty("shoulderLength", Double.toString(shoulderLength));
     props.setProperty("elbowLength", Double.toString(elbowLength));
@@ -205,6 +221,16 @@ public class SixDOFArmConfiguration {
     if (classifier != null && !classifier.isBlank()) {
       conf.setOpencvClassifierPathname(classifier);
     }
+    String srcMode = props.getProperty("videoSourceMode");
+    if (srcMode != null && !srcMode.isBlank()) {
+      conf.setVideoSourceMode(srcMode);
+    }
+    conf.setVideoCameraIndex(parseInt(props.getProperty("videoCameraIndex"), conf.videoCameraIndex));
+    String streamUrl = props.getProperty("videoStreamUrl");
+    if (streamUrl != null) {
+      conf.setVideoStreamUrl(streamUrl);
+    }
+    conf.setVideoBridgePort(parseInt(props.getProperty("videoBridgePort"), conf.videoBridgePort));
     conf.setBaseHeight(parseDouble(props.getProperty("baseHeight"), conf.baseHeight));
     conf.setShoulderLength(parseDouble(props.getProperty("shoulderLength"), conf.shoulderLength));
     conf.setElbowLength(parseDouble(props.getProperty("elbowLength"), conf.elbowLength));
@@ -299,6 +325,42 @@ public class SixDOFArmConfiguration {
 
   public void setOpencvClassifierPathname(String opencvClassifierPathname) {
     this.opencvClassifierPathname = opencvClassifierPathname;
+  }
+
+  public String getVideoSourceMode() {
+    return videoSourceMode;
+  }
+
+  public void setVideoSourceMode(String videoSourceMode) {
+    if (videoSourceMode != null && !videoSourceMode.isBlank()) {
+      this.videoSourceMode = videoSourceMode.trim();
+    }
+  }
+
+  public int getVideoCameraIndex() {
+    return videoCameraIndex;
+  }
+
+  public void setVideoCameraIndex(int videoCameraIndex) {
+    this.videoCameraIndex = Math.max(0, videoCameraIndex);
+  }
+
+  public String getVideoStreamUrl() {
+    return videoStreamUrl;
+  }
+
+  public void setVideoStreamUrl(String videoStreamUrl) {
+    this.videoStreamUrl = videoStreamUrl != null ? videoStreamUrl.trim() : "";
+  }
+
+  public int getVideoBridgePort() {
+    return videoBridgePort;
+  }
+
+  public void setVideoBridgePort(int videoBridgePort) {
+    if (videoBridgePort > 0 && videoBridgePort <= 65535) {
+      this.videoBridgePort = videoBridgePort;
+    }
   }
 
   public double getBaseHeight() {

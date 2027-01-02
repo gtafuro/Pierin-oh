@@ -319,7 +319,7 @@ In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctr
 
 ### Face tracking, kinematics, and configuration
 
-* **Face tracking:** supports both classic OpenCV cascade `.xml` files (`CascadeClassifier`) and modern OpenCV 4.9 YuNet `.onnx` models (`FaceDetectorYN`, auto-detected by `.onnx` extension), with EMA smoothing and deadband to reduce servo jitter.
+* **Face tracking:** supports both classic OpenCV cascade `.xml` files (`CascadeClassifier`) and modern OpenCV 4.9 YuNet `.onnx` models (`FaceDetectorYN`, auto-detected by `.onnx` extension), with EMA smoothing and deadband to reduce servo jitter. Video input can be switched directly in the **Face Recognition** tab between **USB Camera (0 / 1)**, **Browser Bridge (Chrome)** (`http://localhost:8765`, ideal for built-in Chromebook webcams inside Crostini Linux), and **Stream URL** (MJPEG/RTSP such as ESP32-CAM or IP Webcam).
 * **Inverse kinematics & calibration:** `InverseKinematics.solve(x, y, z, pitchDeg, ...)` provides analytical 3D positioning, and per-joint calibration (`calibration.<AXIS>.inverted`, `offsetDeg`, `minDeg`, `maxDeg`) + last known pose (`lastPose.*`) are stored in `~/Pierin-oh.conf.properties`.
 * **Logs:** written to `~/Pierin-oh.log` (customizable in the **Serial Ports** tab).
 

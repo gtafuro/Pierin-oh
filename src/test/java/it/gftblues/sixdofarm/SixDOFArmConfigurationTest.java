@@ -39,6 +39,10 @@ public class SixDOFArmConfigurationTest {
     original.setTimeBetweenCommands(250);
     original.setLogFilePathname("/tmp/pierin-oh.log");
     original.setOpencvClassifierPathname("/tmp/cascade.xml");
+    original.setVideoSourceMode("BROWSER_BRIDGE");
+    original.setVideoCameraIndex(1);
+    original.setVideoStreamUrl("http://192.168.1.50:8080/video");
+    original.setVideoBridgePort(8899);
 
     Properties props = original.toProperties();
     SixDOFArmConfiguration restored = SixDOFArmConfiguration.fromProperties(props);
@@ -51,6 +55,10 @@ public class SixDOFArmConfigurationTest {
     assertEquals(250, restored.getTimeBetweenCommands());
     assertEquals("/tmp/pierin-oh.log", restored.getLogFilePathname());
     assertEquals("/tmp/cascade.xml", restored.getOpencvClassifierPathname());
+    assertEquals("BROWSER_BRIDGE", restored.getVideoSourceMode());
+    assertEquals(1, restored.getVideoCameraIndex());
+    assertEquals("http://192.168.1.50:8080/video", restored.getVideoStreamUrl());
+    assertEquals(8899, restored.getVideoBridgePort());
   }
 
   @Test

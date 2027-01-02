@@ -253,6 +253,12 @@ public interface SixDOFArmControllerUI {
   public void setClassifierFilename(String classifierFilename);
 
   /**
+   * Synchronizes the video input source controls in the Face Recognition tab.
+   */
+  public default void setVideoSource(String mode, int cameraIndex, String streamUrl, String bridgeUrl) {
+  }
+
+  /**
    * Provides the users preference on the use of game controllers.
    * 
    * @return {@code true} if game controllers have to be used, {@code false}

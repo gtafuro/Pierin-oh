@@ -173,6 +173,23 @@ public interface SixDOFArmControllerInterface {
    *        The path for the classifier file.
    */
   public void setClassifierFilePath(String absolutePath);
+
+  /**
+   * Configures the video input source for face recognition / vision tracking.
+   *
+   * @param mode Source mode ({@code LOCAL_CAMERA}, {@code BROWSER_BRIDGE}, or {@code STREAM_URL}).
+   * @param cameraIndex USB camera index (used when {@code mode == LOCAL_CAMERA}).
+   * @param streamUrl Stream URL (used when {@code mode == STREAM_URL}).
+   */
+  public default void setVideoSource(String mode, int cameraIndex, String streamUrl) {
+  }
+
+  /**
+   * Returns the loopback URL served by the browser camera bridge (e.g. {@code http://localhost:8765}).
+   */
+  public default String getVideoBridgeUrl() {
+    return "http://localhost:8765";
+  }
   
   /**
    * Notifies that it is required to put the arm in the rest (off) position.
