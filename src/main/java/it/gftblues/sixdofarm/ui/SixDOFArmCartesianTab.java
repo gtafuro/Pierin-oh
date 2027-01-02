@@ -66,6 +66,7 @@ public class SixDOFArmCartesianTab extends JPanel {
 
     setLayout(new BorderLayout(6, 6));
     setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+    setPreferredSize(new java.awt.Dimension(535, 462));
 
     add(previewPanel, BorderLayout.CENTER);
     add(buildControlArea(), BorderLayout.SOUTH);

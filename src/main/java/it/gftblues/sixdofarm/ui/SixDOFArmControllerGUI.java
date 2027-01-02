@@ -147,7 +147,7 @@ public class SixDOFArmControllerGUI
     installGlobalEmergencyStopKey();
     tabbedPane.addTab(
             "",
-            new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/arm.png")),
+            new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/clamp.png")),
             cartesianTab,
             SixDOFArmResources.getString("TAB_SIMULATOR_IK")
     );
