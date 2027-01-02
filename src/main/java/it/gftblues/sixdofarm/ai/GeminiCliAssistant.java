@@ -225,6 +225,7 @@ public class GeminiCliAssistant {
       cmd.add("-m");
       cmd.add(model);
     }
+    cmd.add("--skip-trust");
     cmd.add("--approval-mode");
     cmd.add("plan");
     cmd.add("-o");
@@ -236,9 +237,17 @@ public class GeminiCliAssistant {
     cmd.add("-p");
     cmd.add(prompt);
 
-    Path workDir = snapshotPath != null && snapshotPath.getParent() != null
-            ? snapshotPath.getParent()
-            : Path.of(System.getProperty("user.dir", "."));
+    Path workDir;
+    if (snapshotPath != null && snapshotPath.getParent() != null) {
+      workDir = snapshotPath.getParent();
+    } else {
+      workDir = Path.of(System.getProperty("java.io.tmpdir", "/tmp"), "pierinoh-snapshots");
+      try {
+        Files.createDirectories(workDir);
+      } catch (IOException ignored) {
+        workDir = Path.of(System.getProperty("user.dir", "."));
+      }
+    }
 
     try {
       CommandResult res = runner.run(cmd, workDir, timeoutSeconds);
@@ -392,6 +401,7 @@ public class GeminiCliAssistant {
   private static CommandResult executeProcess(List<String> command, Path workingDir, long timeoutSeconds)
           throws IOException, InterruptedException {
     ProcessBuilder pb = new ProcessBuilder(command);
+    pb.environment().put("GEMINI_CLI_TRUST_WORKSPACE", "true");
     if (workingDir != null && Files.isDirectory(workingDir)) {
       pb.directory(workingDir.toFile());
     }

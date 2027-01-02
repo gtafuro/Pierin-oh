@@ -331,7 +331,11 @@ public class SixDOFArmAssistantTab extends JPanel {
 
   private void setStatus(String message, Color color) {
     statusLabel.setText(message);
+    statusLabel.setToolTipText(message);
     statusLabel.setForeground(color);
+    if (Color.RED.darker().equals(color) && message != null && !message.isBlank()) {
+      gui.sendFeedback("[AI] " + message + "\n");
+    }
   }
 
   private void openCalibrationDialog() {

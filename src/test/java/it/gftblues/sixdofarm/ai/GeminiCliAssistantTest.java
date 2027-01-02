@@ -44,6 +44,7 @@ public class GeminiCliAssistantTest {
             pixels, WorkspaceCalibrator.DEFAULT_WORLD_CORNERS);
 
     GeminiCliAssistant.CommandRunner mockRunner = (cmd, workDir, timeout) -> {
+      assertTrue(cmd.contains("--skip-trust"));
       assertTrue(cmd.contains("--approval-mode"));
       assertTrue(cmd.contains("plan"));
       String out = "Here is your script:\n```piho\n"
