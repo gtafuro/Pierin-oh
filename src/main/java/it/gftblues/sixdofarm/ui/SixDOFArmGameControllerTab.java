@@ -2,7 +2,7 @@ package it.gftblues.sixdofarm.ui;
 
 /**
  * Copyright 2020 Gabriele Tafuro
- * 
+ *
  * This file is part of Pierin-oh!.
  *
  * Pierin-oh! is free software: you can redistribute it and/or modify
@@ -19,31 +19,38 @@ package it.gftblues.sixdofarm.ui;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
+import java.awt.Desktop;
+import java.awt.GridLayout;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.io.IOException;
+import java.net.URI;
 import java.util.Set;
 import javax.swing.AbstractListModel;
-import it.gftblues.sixdofarm.SixDOFArmControllerInterface;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 
 /**
- * Game controller tab of the {@code SixDOFArmControllerGUI}.
- * 
- * @author Gabriele Tafuro
+ * Game controller tab of the {@code SixDOFArmControllerGUI}, supporting both
+ * native JInput controllers, the ChromeOS/browser HTML5 Gamepad API bridge,
+ * and per-axis control inversion.
  *
+ * @author Gabriele Tafuro
  * @since 1.0
  */
 public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
 
-  final private SixDOFArmControllerInterface armController;
+  private final SixDOFArmControllerInterface armController;
 
   private AbstractListModel<String> gameControllers;
-
   private boolean enableGamePads;
 
-  /**
-   * Creates new form SixDOFArmControllerTab
-   * @param ac
-   *        The reference to the object that implements a 
-   *        {@code SixDOFArmControllerInterface} interface.
-   */
   public SixDOFArmGameControllerTab(SixDOFArmControllerInterface ac) {
     armController = ac;
     preInitializing();
@@ -52,49 +59,81 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
   }
 
   private void preInitializing() {
-    enableGamePads = armController.areGameControlelrsEnabled();
+    enableGamePads = armController.areGameControllersEnabled();
     setGameControllerTab();
   }
 
   private void postInitializing() {
     setGameControllerTab();
     controllers.setEnabled(false);
+    updateBridgeControls();
+    syncInvertCheckBoxes();
+  }
+
+  public void refreshControllers() {
+    enableGamePads = armController.areGameControllersEnabled();
+    setGameControllerTab();
+    updateBridgeControls();
+    syncInvertCheckBoxes();
   }
 
   private void setGameControllerTab() {
     gameControllers = getGameControllersList();
-    boolean enable = gameControllers.getSize() > 0;
     if (controllers != null) {
       controllers.setModel(gameControllers);
       controllers.setEnabled(false);
     }
     if (enableControllersCheckBox != null) {
       enableControllersCheckBox.setSelected(enableGamePads);
-//      enableControllersCheckBox.setEnabled(enable);
     }
+  }
+
+  private void updateBridgeControls() {
+    if (bridgeUrlField == null || stopBridgeBtn == null) {
+      return;
+    }
+    boolean running = armController.isBrowserGamepadBridgeRunning();
+    bridgeUrlField.setText(armController.getBrowserGamepadBridgeUrl());
+    stopBridgeBtn.setEnabled(running);
+  }
+
+  private void syncInvertCheckBoxes() {
+    if (invShCheckBox == null) {
+      return;
+    }
+    invShCheckBox.setSelected(armController.isGamepadAxisInverted("SH"));
+    invSvCheckBox.setSelected(armController.isGamepadAxisInverted("SV"));
+    invEvCheckBox.setSelected(armController.isGamepadAxisInverted("EV"));
+    invWrCheckBox.setSelected(armController.isGamepadAxisInverted("WR"));
+    invWvCheckBox.setSelected(armController.isGamepadAxisInverted("WV"));
+    invCsCheckBox.setSelected(armController.isGamepadAxisInverted("CS"));
   }
 
   private AbstractListModel<String> getGameControllersList() {
     Set<String> ctrls = armController.getGameControllerNames();
     if (ctrls != null && !ctrls.isEmpty()) {
-      return new javax.swing.AbstractListModel<String>() {
-        String[] strings = ctrls.toArray(new String[0]);
+      return new AbstractListModel<String>() {
+        final String[] strings = ctrls.toArray(new String[0]);
+
         @Override
         public int getSize() {
           return strings.length;
         }
+
         @Override
         public String getElementAt(int i) {
           return strings[i];
         }
       };
     } else {
-      return new javax.swing.AbstractListModel<String>() {
-        String[] strings = {};
+      return new AbstractListModel<String>() {
+        final String[] strings = {};
+
         @Override
         public int getSize() {
-          return strings.length; 
+          return strings.length;
         }
+
         @Override
         public String getElementAt(int i) {
           return strings[i];
@@ -103,41 +142,75 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
     }
   }
 
-  /**
-   * This method is called from within the constructor to initialize the form.
-   * WARNING: Do NOT modify this code. The content of this method is always
-   * regenerated by the Form Editor.
-   */
-  @SuppressWarnings("unchecked")
-  // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
   private void initComponents() {
+    innerPanel = new JPanel();
+    enableControllersCheckBox = new JCheckBox();
+    checkForControllersBtn = new JButton();
+    controllersLabel = new JLabel();
+    controllersScroller = new JScrollPane();
+    controllers = new JList<>();
 
-    innerPanel = new javax.swing.JPanel();
-    enableControllersCheckBox = new javax.swing.JCheckBox();
-    checkForControllersBtn = new javax.swing.JButton();
-    controllersLabel = new javax.swing.JLabel();
-    controllersScroller = new javax.swing.JScrollPane();
-    controllers = new javax.swing.JList<>();
+    bridgeLabel = new JLabel();
+    bridgeUrlField = new JTextField();
+    openBridgeBtn = new JButton();
+    stopBridgeBtn = new JButton();
 
-    java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
-    enableControllersCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_ENABLE")); // NOI18N
-    enableControllersCheckBox.addActionListener(new java.awt.event.ActionListener() {
-      public void actionPerformed(java.awt.event.ActionEvent evt) {
-        enableControllersCheckBoxActionPerformed(evt);
-      }
-    });
+    invertLabel = new JLabel();
+    invertPanel = new JPanel(new GridLayout(3, 2, 10, 4));
+    invShCheckBox = new JCheckBox();
+    invSvCheckBox = new JCheckBox();
+    invEvCheckBox = new JCheckBox();
+    invWrCheckBox = new JCheckBox();
+    invWvCheckBox = new JCheckBox();
+    invCsCheckBox = new JCheckBox();
 
-    checkForControllersBtn.setText(bundle.getString("TAB_GAME_CONTROLLERS_CHECK")); // NOI18N
-    checkForControllersBtn.addActionListener(new java.awt.event.ActionListener() {
-      public void actionPerformed(java.awt.event.ActionEvent evt) {
-        checkForControllersBtnActionPerformed(evt);
-      }
-    });
+    java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm");
+    enableControllersCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_ENABLE"));
+    enableControllersCheckBox.addActionListener(this::enableControllersCheckBoxActionPerformed);
 
-    controllersLabel.setText(bundle.getString("TAB_GAME_CONTROLLERS_AVAILABLE")); // NOI18N
+    checkForControllersBtn.setText(bundle.getString("TAB_GAME_CONTROLLERS_CHECK"));
+    checkForControllersBtn.addActionListener(this::checkForControllersBtnActionPerformed);
+
+    controllersLabel.setText(bundle.getString("TAB_GAME_CONTROLLERS_AVAILABLE"));
 
     controllers.setModel(gameControllers);
     controllersScroller.setViewportView(controllers);
+
+    bridgeLabel.setText(bundle.getString("TAB_GAME_CONTROLLERS_BRIDGE"));
+    bridgeUrlField.setEditable(false);
+    bridgeUrlField.setText(armController.getBrowserGamepadBridgeUrl());
+
+    openBridgeBtn.setText(bundle.getString("TAB_GAME_CONTROLLERS_OPEN_BRIDGE"));
+    openBridgeBtn.addActionListener(evt -> openBrowserGamepadBridge());
+
+    stopBridgeBtn.setText(bundle.getString("TAB_GAME_CONTROLLERS_STOP_BRIDGE"));
+    stopBridgeBtn.setEnabled(false);
+    stopBridgeBtn.addActionListener(evt -> {
+      armController.stopBrowserGamepadBridge();
+      refreshControllers();
+    });
+
+    invertLabel.setText(bundle.getString("TAB_GAME_CONTROLLERS_INVERT_TITLE"));
+    invShCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_SH"));
+    invSvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_SV"));
+    invEvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_EV"));
+    invWrCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_WR"));
+    invWvCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_WV"));
+    invCsCheckBox.setText(bundle.getString("TAB_GAME_CONTROLLERS_INV_CS"));
+
+    invShCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("SH", invShCheckBox.isSelected()));
+    invSvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("SV", invSvCheckBox.isSelected()));
+    invEvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("EV", invEvCheckBox.isSelected()));
+    invWrCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("WR", invWrCheckBox.isSelected()));
+    invWvCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("WV", invWvCheckBox.isSelected()));
+    invCsCheckBox.addActionListener(e -> armController.setGamepadInvertAxis("CS", invCsCheckBox.isSelected()));
+
+    invertPanel.add(invShCheckBox);
+    invertPanel.add(invSvCheckBox);
+    invertPanel.add(invEvCheckBox);
+    invertPanel.add(invWrCheckBox);
+    invertPanel.add(invWvCheckBox);
+    invertPanel.add(invCsCheckBox);
 
     javax.swing.GroupLayout innerPanelLayout = new javax.swing.GroupLayout(innerPanel);
     innerPanel.setLayout(innerPanelLayout);
@@ -149,12 +222,21 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
           .addGroup(innerPanelLayout.createSequentialGroup()
             .addGroup(innerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
               .addComponent(controllersLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-              .addComponent(controllersScroller, javax.swing.GroupLayout.DEFAULT_SIZE, 207, Short.MAX_VALUE))
-            .addGap(18, 18, 18)
+              .addComponent(controllersScroller, javax.swing.GroupLayout.DEFAULT_SIZE, 280, Short.MAX_VALUE))
+            .addGap(12, 12, 12)
             .addComponent(checkForControllersBtn))
           .addGroup(innerPanelLayout.createSequentialGroup()
-            .addComponent(enableControllersCheckBox, javax.swing.GroupLayout.PREFERRED_SIZE, 135, javax.swing.GroupLayout.PREFERRED_SIZE)
-            .addGap(0, 0, Short.MAX_VALUE)))
+            .addComponent(enableControllersCheckBox)
+            .addGap(0, 0, Short.MAX_VALUE))
+          .addComponent(bridgeLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+          .addGroup(innerPanelLayout.createSequentialGroup()
+            .addComponent(bridgeUrlField, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(openBridgeBtn)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(stopBridgeBtn))
+          .addComponent(invertLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+          .addComponent(invertPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         .addContainerGap())
     );
     innerPanelLayout.setVerticalGroup(
@@ -165,9 +247,20 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
           .addComponent(controllersLabel)
           .addComponent(checkForControllersBtn))
         .addGap(4, 4, 4)
-        .addComponent(controllersScroller, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
+        .addComponent(controllersScroller, javax.swing.GroupLayout.PREFERRED_SIZE, 110, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(12, 12, 12)
         .addComponent(enableControllersCheckBox)
+        .addGap(14, 14, 14)
+        .addComponent(bridgeLabel)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addGroup(innerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+          .addComponent(bridgeUrlField, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+          .addComponent(openBridgeBtn)
+          .addComponent(stopBridgeBtn))
+        .addGap(16, 16, 16)
+        .addComponent(invertLabel)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(invertPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addContainerGap())
     );
 
@@ -185,38 +278,74 @@ public class SixDOFArmGameControllerTab extends javax.swing.JPanel {
       .addGroup(layout.createSequentialGroup()
         .addContainerGap()
         .addComponent(innerPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addContainerGap(73, Short.MAX_VALUE))
+        .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
     );
-  }// </editor-fold>//GEN-END:initComponents
+  }
 
-  private void enableControllersCheckBoxActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_enableControllersCheckBoxActionPerformed
+  private void openBrowserGamepadBridge() {
+    if (!armController.startBrowserGamepadBridge()) {
+      return;
+    }
+    refreshControllers();
+    String url = armController.getBrowserGamepadBridgeUrl();
+    try {
+      Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(url), null);
+    } catch (Throwable ignored) {
+      // Clipboard may be unavailable in headless environments
+    }
+    boolean launched = false;
+    try {
+      if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+        Desktop.getDesktop().browse(new URI(url));
+        launched = true;
+      }
+    } catch (Exception ignored) {
+      launched = false;
+    }
+    if (!launched) {
+      try {
+        new ProcessBuilder("xdg-open", url).start();
+      } catch (IOException ignored) {
+        // User can paste URL manually
+      }
+    }
+  }
+
+  private void enableControllersCheckBoxActionPerformed(java.awt.event.ActionEvent evt) {
     enableGamePads = this.enableControllersCheckBox.isSelected();
-    armController.enableGameControllers(
-      gameControllers.getSize() > 0 &&
-      enableGamePads
-    );
-  }//GEN-LAST:event_enableControllersCheckBoxActionPerformed
+    armController.enableGameControllers(enableGamePads);
+  }
 
-  private void checkForControllersBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_checkForControllersBtnActionPerformed
+  private void checkForControllersBtnActionPerformed(java.awt.event.ActionEvent evt) {
     armController.searchForGameControllers();
     setGameControllerTab();
-  }//GEN-LAST:event_checkForControllersBtnActionPerformed
+  }
 
-
-  // Variables declaration - do not modify//GEN-BEGIN:variables
-  private javax.swing.JButton checkForControllersBtn;
-  private javax.swing.JList<String> controllers;
-  private javax.swing.JLabel controllersLabel;
-  private javax.swing.JScrollPane controllersScroller;
-  private javax.swing.JCheckBox enableControllersCheckBox;
-  private javax.swing.JPanel innerPanel;
-  // End of variables declaration//GEN-END:variables
+  private JButton checkForControllersBtn;
+  private JList<String> controllers;
+  private JLabel controllersLabel;
+  private JScrollPane controllersScroller;
+  private JCheckBox enableControllersCheckBox;
+  private JLabel bridgeLabel;
+  private JTextField bridgeUrlField;
+  private JButton openBridgeBtn;
+  private JButton stopBridgeBtn;
+  private JLabel invertLabel;
+  private JPanel invertPanel;
+  private JCheckBox invShCheckBox;
+  private JCheckBox invSvCheckBox;
+  private JCheckBox invEvCheckBox;
+  private JCheckBox invWrCheckBox;
+  private JCheckBox invWvCheckBox;
+  private JCheckBox invCsCheckBox;
+  private JPanel innerPanel;
 
   public boolean isGameControllerEnabled() {
     return enableControllersCheckBox.isSelected();
   }
 
   public void setGameCOntrollerEnabled(boolean enable) {
+    enableGamePads = enable;
     enableControllersCheckBox.setSelected(enable);
   }
 }

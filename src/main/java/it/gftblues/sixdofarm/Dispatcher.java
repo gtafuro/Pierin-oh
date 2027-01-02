@@ -21,184 +21,206 @@ package it.gftblues.sixdofarm;
 
 import it.gftblues.sixdofarm.controllers.SerialCommunicator;
 import it.gftblues.sixdofarm.controllers.SerialCommunicatorListener;
-import java.util.LinkedList;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.ListIterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Dispatcher lies between the arm controller and the hardware.
- * 
- * Every command sent to the actual arm has to be sent to the dispatcher that
- * creates a unique id for every single command sent to the arm.
- * On completing the command the arm has to send, as a response, the related id.
- * 
- * On receiving the id the dispatcher will verify that no command has been 
- * ignored (all commands have been executed) and, in case of missing return id,
- * It will:
  *
- *     1.  write it to the log file;
- *     2.  signal it to the listeners.
- * 
+ * <p>Features:</p>
+ * <ul>
+ *   <li>Asynchronous background worker thread (never blocks callers / Swing EDT)</li>
+ *   <li>Stop-and-wait flow control driven by {@code ACK [<id>]} from Arduino (with timeout)</li>
+ *   <li>Latest-wins coalescing via {@link #addLiveCommand(String, String)} for continuous inputs
+ *       (gamepad, face tracking) so stale targets never pile up</li>
+ *   <li>Priority {@link #sendEmergencyStop()} that flushes queued commands and halts motion</li>
+ * </ul>
+ *
  * @author Gabriele Tafuro
- *
  * @since 1.0
  */
 public class Dispatcher implements SerialCommunicatorListener {
 
-  private static final String INFO_IGNORED_DATA_FROM_ARM =
-          "INFO_IGNORED_DATA_FROM_ARM";
+  private static final Logger LOGGER = Logger.getLogger(Dispatcher.class.getName());
+
+  private static final String INFO_IGNORED_DATA_FROM_ARM = "INFO_IGNORED_DATA_FROM_ARM";
   private static final String LOG_COMMAND_EXECUTED = "LOG_COMMAND_EXECUTED";
-  private static final String LOG_COMMAND_NOT_EXECUTED = 
-          "LOG_COMMAND_NOT_EXECUTED";
+  private static final String LOG_COMMAND_NOT_EXECUTED = "LOG_COMMAND_NOT_EXECUTED";
   private static final String LOG_COMMAND_NOT_FOUND = "LOG_COMMAND_NOT_FOUND";
   private static final String LOG_COMMAND_SENT = "LOG_COMMAND_SENT";
   private static final String LOG_WRONG_DATA = "LOG_WRONG_DATA";
   private static final String LOG_CORRUPTED_DATA = "LOG_CORRUPTED_DATA";
   private static final String SYS_SIMULATING_COMMAND = "SYS_SIMULATING_COMMAND";
 
-  /**
-   * The initial {@code inFlow} capacity.
-   */
   private static final int INITIAL_IN_FLOW_CAPACITY = 256;
-  
-  /**
-   * Opening bracket character.
-   */
   private static final char ID_OPENING_CHAR = '[';
-  
-  /**
-   * Closing bracket character.
-   */
   private static final char ID_CLOSING_CHAR = ']';
-  
-  /**
-   * Line feed character.
-   */
   private static final char LF = '\n';
-
-  /**
-   * Carriage Return character.
-   */
   private static final char CR = '\r';
 
-  /**
-   * The arm controller;
-   */
+  private static final AtomicLong NEXT_ID_COUNTER = new AtomicLong(1L);
+
   private final SixDOFArmController armController;
-  
-  /**
-   * The minimum time that has to pass between two commands to avoid to overrun 
-   * the micro-controller speed in executing them.
-   */
-  private int timeBetweenCommands;
+  private volatile SensorRegistry sensorRegistry;
+  private volatile int timeBetweenCommands = SixDOFArmConfiguration.DEFAULT_TIME_BETWEEN_COMMANDS;
+  private volatile int ackTimeoutMs = SixDOFArmConfiguration.DEFAULT_ACK_TIMEOUT_MS;
+  private volatile boolean ackFlowControl = true;
+  private volatile SerialCommunicator comm;
+  private volatile boolean simulation = false;
 
   /**
-   * The id counter that will be appended to the next id.  The ids are computed
-   * using the system milliseconds but, to make sure that all ids are unique,
-   * the {@code nextIdCounter} is appended.
+   * Reliable FIFO commands and latest-wins live slots, guarded by {@code queueLock}.
    */
-  private static long nextIdCounter = 1L;
+  private final Object queueLock = new Object();
+  private final Deque<ArmCommand> reliableQueue = new ArrayDeque<>();
+  private final Map<String, ArmCommand> liveSlots = new LinkedHashMap<>();
 
   /**
-   * The FIFO list used to store all the commands in the issuing order.
+   * FIFO queue of commands sent/queued and awaiting {@code ACK [id]} from the arm.
    */
-  private final LinkedList<ArmCommand> queue;
-  
+  private final Deque<ArmCommand> pendingAckQueue = new ArrayDeque<>();
+
   /**
-   * The serial communicator connected to the robotic arm.
+   * Latches for stop-and-wait ACK synchronization keyed by command ID.
    */
-  private SerialCommunicator comm;
-  
+  private final Map<String, CountDownLatch> inFlightLatches = new ConcurrentHashMap<>();
+
+  private final AtomicBoolean running = new AtomicBoolean(true);
+  private final Thread workerThread;
+
   /**
-   * The flow of data coming from the robotic arm.
+   * Incoming serial stream parsing state (guarded by {@code inFlowLock}).
    */
-  private final StringBuilder inFlow;
-  
-  /**
-   * The data coming from the {@code inFlow} which is ignored.
-   */
-  private final StringBuilder ignored;
-  
-  /**
-   * The current id coming from the robotic arm.
-   */
-  private StringBuilder currentId;
-  
-  /**
-   * Set to {@code true} when reading an id, {@code false} otherwise.
-   */
+  private final Object inFlowLock = new Object();
+  private final StringBuilder inFlow = new StringBuilder(INITIAL_IN_FLOW_CAPACITY);
+  private final StringBuilder ignored = new StringBuilder(INITIAL_IN_FLOW_CAPACITY);
+  private StringBuilder currentId = new StringBuilder();
   private boolean composingId = false;
-  
-  /**
-   * The current pos in the {@code inFlow}.
-   */
   private int pos = 0;
-  
-  /**
-   * If set to {@code true}, no actual data is sent to the serial communicator, 
-   * {@code false} otherwise.
-   */
-  private boolean simulation = false;
 
   /**
-   * When the robotic arm completes a command, it returns an acknowledge message
-   * with the id of the executed command.  As the data flows in in chunks, the 
-   * {@code inFlow} has to be analysed one character at the time and {@code ack}
-   * serves as a 'sentinel' and to mark every step toward an acknowledge message 
-   * completion.
-   * 
-   * The acknowledge message format is:<br>
-   * ^ACK\s\[[0-9]+\]$
-   * 
-   * <p>When the character in {@code inFlow} pointed from {@code pos} is a 
-   * line-feed {@code ack} becomes 1.</p>
-   * <p>When the character in {@code inFlow} pointed from {@code pos} is a 
-   * 'A' and {@code ack} is 1 then {@code ack} becomes 2.</p>
-   * <p>When the character in {@code inFlow} pointed from {@code pos} is a 
-   * 'C' and {@code ack} is 2 then {@code ack} becomes 3.</p>
-   * <p>When the character in {@code inFlow} pointed from {@code pos} is a 
-   * 'K' and {@code ack} is 3 then {@code ack} becomes 4.</p>
-    * <p>When the character in {@code inFlow} pointed from {@code pos} is a 
-   * space and {@code ack} is 4 then {@code ack} becomes 5.</p>
-   * 
-   * If, in any point of the chain the sequence is not respected, the ack
-   * returns to 0.
-   * 
+   * State machine sentinel for {@code ^ACK\s\[[0-9]+\]$}.
+   * Starts at 1 so an ACK on the very first line (without a preceding LF) is recognized.
    */
-  private int ack = 0;
+  private int ack = 1;
 
-  /**
-   * Constructor.
-   * @param armController
-   *        The arm controller.
-   */
   public Dispatcher(SixDOFArmController armController) {
     this.armController = armController;
-    comm = null;
-    queue = new LinkedList<>();
-    inFlow = new StringBuilder(INITIAL_IN_FLOW_CAPACITY);
-    ignored = new StringBuilder(INITIAL_IN_FLOW_CAPACITY);
+    this.comm = null;
+    this.workerThread = new Thread(this::dispatchLoop, "Pierin-oh-Dispatcher");
+    this.workerThread.setDaemon(true);
+    this.workerThread.start();
+  }
+
+  private void dispatchLoop() {
+    while (running.get() && !Thread.currentThread().isInterrupted()) {
+      try {
+        ArmCommand ac = takeNextCommand();
+        if (ac == null) {
+          continue;
+        }
+        SerialCommunicator currentComm = this.comm;
+        if (!simulation && currentComm != null && currentComm.isConnected()) {
+          if (ackFlowControl) {
+            CountDownLatch latch = new CountDownLatch(1);
+            inFlightLatches.put(ac.getId(), latch);
+            currentComm.writeToPort(ac.getMessage() + LF);
+            logController(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
+            try {
+              boolean acked = latch.await(ackTimeoutMs, TimeUnit.MILLISECONDS);
+              if (!acked) {
+                LOGGER.log(Level.WARNING, "Timed out waiting for ACK [{0}]", ac.getId());
+              }
+            } finally {
+              inFlightLatches.remove(ac.getId());
+            }
+          } else {
+            int delayMs = this.timeBetweenCommands;
+            if (delayMs > 0) {
+              TimeUnit.MILLISECONDS.sleep(delayMs);
+            }
+            currentComm.writeToPort(ac.getMessage() + LF);
+            logController(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
+          }
+        } else {
+          String label = armController != null
+                  ? armController.getExistingLabel(SYS_SIMULATING_COMMAND)
+                  : "Simulating command: %s";
+          LOGGER.log(Level.FINE, String.format(label, ac.getMessage()));
+        }
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        break;
+      } catch (Exception ex) {
+        LOGGER.log(Level.SEVERE, "Error while dispatching command to serial port", ex);
+      }
+    }
+  }
+
+  private ArmCommand takeNextCommand() throws InterruptedException {
+    synchronized (queueLock) {
+      while (running.get() && reliableQueue.isEmpty() && liveSlots.isEmpty()) {
+        queueLock.wait();
+      }
+      if (!running.get()) {
+        return null;
+      }
+      if (!reliableQueue.isEmpty()) {
+        return reliableQueue.pollFirst();
+      }
+      Iterator<Map.Entry<String, ArmCommand>> it = liveSlots.entrySet().iterator();
+      if (it.hasNext()) {
+        ArmCommand ac = it.next().getValue();
+        it.remove();
+        synchronized (pendingAckQueue) {
+          pendingAckQueue.addLast(ac);
+        }
+        return ac;
+      }
+      return null;
+    }
   }
 
   /**
-   * Gets the {@code SerialCommunicator} used.
-   * @return The {@code SerialCommunicator} used.
+   * Stops the background dispatch worker thread cleanly.
    */
+  public void shutdown() {
+    running.set(false);
+    releaseAllInFlightLatches();
+    synchronized (queueLock) {
+      queueLock.notifyAll();
+    }
+    workerThread.interrupt();
+  }
+
+  private void releaseAllInFlightLatches() {
+    for (CountDownLatch latch : inFlightLatches.values()) {
+      latch.countDown();
+    }
+    inFlightLatches.clear();
+  }
+
   public SerialCommunicator getComm() {
     return comm;
   }
 
-  /**
-   * Sets the {@code SerialCommunicator} to be used.
-   * @param comm
-   *        The {code @SerialCommunicator} to be used.
-   */
   public void setComm(SerialCommunicator comm) {
-    if (this.comm != null) {
-      this.comm.removeListener(this);
+    SerialCommunicator previous = this.comm;
+    if (previous != null) {
+      previous.removeListener(this);
     }
     this.comm = comm;
     if (comm != null) {
@@ -206,160 +228,199 @@ public class Dispatcher implements SerialCommunicatorListener {
     }
   }
 
-  /**
-   * Checks whether is simulating the transmission.
-   * @return {@code true} if is a simulation, {@code false} otherwise.
-   */
+  public void setSensorRegistry(SensorRegistry sensorRegistry) {
+    this.sensorRegistry = sensorRegistry;
+  }
+
+  public SensorRegistry getSensorRegistry() {
+    return sensorRegistry;
+  }
+
   public boolean isSimulation() {
     return simulation;
   }
 
-  /**
-   * Sets whether it is a simulation.
-   * @param simulation 
-   *        {@code true} if is a simulation, {@code false} otherwise.
-   */
   public void setSimulation(boolean simulation) {
     this.simulation = simulation;
   }
 
-  /**
-   * Gets the minimum time that has to pass between commands sent to the robotic
-   * arm.
-   * @return The time in milliseconds.
-   */
   public int getTimeBetweenCommands() {
     return timeBetweenCommands;
   }
 
-  /**
-   * Sets the minimum time that has to pass between commands sent to the robotic
-   * @param timeBetweenCommands
-   *        The time in milliseconds.
-   */
   public void setTimeBetweenCommands(int timeBetweenCommands) {
-    this.timeBetweenCommands = timeBetweenCommands;
+    this.timeBetweenCommands = Math.max(0, timeBetweenCommands);
+  }
+
+  public int getAckTimeoutMs() {
+    return ackTimeoutMs;
+  }
+
+  public void setAckTimeoutMs(int ackTimeoutMs) {
+    this.ackTimeoutMs = Math.max(100, ackTimeoutMs);
+  }
+
+  public boolean isAckFlowControl() {
+    return ackFlowControl;
+  }
+
+  public void setAckFlowControl(boolean ackFlowControl) {
+    this.ackFlowControl = ackFlowControl;
+  }
+
+  public int getPendingCount() {
+    synchronized (pendingAckQueue) {
+      return pendingAckQueue.size();
+    }
+  }
+
+  public int getLiveSlotCount() {
+    synchronized (queueLock) {
+      return liveSlots.size();
+    }
+  }
+
+  private static String nextId() {
+    return String.format("%d%d", System.currentTimeMillis(), NEXT_ID_COUNTER.getAndIncrement());
   }
 
   /**
-   * Adds a new command to be sent to the robotic arm.
-   * @param command
-   *        The command to be sent.
-   * @return The newly generated id for the passed command.
+   * Queues a reliable ordered command to be sent to the robotic arm.
+   * @param command The command payload (without ID).
+   * @return The generated unique command ID.
    */
   public String addCommand(String command) {
-    long millis = System.currentTimeMillis();
-    String id = String.format("%d%d", millis, nextIdCounter++);
+    String id = nextId();
     ArmCommand ac = new ArmCommand(command, id);
-    queue.add(ac);
-//    System.out.println("Sending command: "+ac.getMessage());
-    if (!simulation && comm != null && comm.isConnected()) {
-      try {
-        TimeUnit.MILLISECONDS.sleep(timeBetweenCommands);
-      } catch (InterruptedException ex) {
-        Logger.getLogger(Dispatcher.class.getName()).log(Level.SEVERE, null, ex);
-      }
-      comm.writeToPort(ac.getMessage()+LF);
-      armController.log(Level.INFO, LOG_COMMAND_SENT, ac.getMessage());
-    } else {
-      System.out.println(
-              String.format(armController.getExistingLabel(
-                      SYS_SIMULATING_COMMAND
-              ), 
-              ac.getMessage())
-      );
+    synchronized (pendingAckQueue) {
+      pendingAckQueue.addLast(ac);
+    }
+    synchronized (queueLock) {
+      reliableQueue.addLast(ac);
+      queueLock.notifyAll();
     }
     return id;
   }
 
   /**
-   * Receives the notification of an error from the {@code SerialCommunicator}.
-   * @param error
-   *        The error message.
+   * Enqueues a live continuous-control command using latest-wins coalescing
+   * per {@code channelKey} (e.g. {@code "SH"}, {@code "SV"}, {@code "CS"}).
+   * If a previous live command for the same channel has not yet been sent, it
+   * is replaced rather than piling up stale latency.
+   *
+   * @param channelKey Logical axis or channel identifier.
+   * @param command The command payload (without ID).
+   * @return The generated unique command ID.
    */
+  public String addLiveCommand(String channelKey, String command) {
+    String id = nextId();
+    ArmCommand ac = new ArmCommand(command, id);
+    synchronized (queueLock) {
+      liveSlots.put(channelKey, ac);
+      queueLock.notifyAll();
+    }
+    return id;
+  }
+
+  /**
+   * Flushes all queued commands and immediately sends an emergency {@code STOP}
+   * command directly to the arm.
+   *
+   * @return The command ID of the {@code STOP} command.
+   */
+  public String sendEmergencyStop() {
+    synchronized (queueLock) {
+      reliableQueue.clear();
+      liveSlots.clear();
+    }
+    synchronized (pendingAckQueue) {
+      pendingAckQueue.clear();
+    }
+    releaseAllInFlightLatches();
+
+    String id = nextId();
+    ArmCommand stopCmd = new ArmCommand("STOP", id);
+    SerialCommunicator currentComm = this.comm;
+    if (!simulation && currentComm != null && currentComm.isConnected()) {
+      currentComm.writeToPort(stopCmd.getMessage() + LF);
+      logController(Level.WARNING, LOG_COMMAND_SENT, stopCmd.getMessage());
+    }
+    return id;
+  }
+
   @Override
   public void notifyError(String error) {
-    throw new UnsupportedOperationException("Not supported yet.");
+    LOGGER.log(Level.SEVERE, "Serial communicator error: {0}", error);
+    if (armController != null) {
+      armController.log(Level.SEVERE, error);
+      armController.notifyError(error);
+    }
   }
 
-  /**
-   * Receives the notification of a message from the {@code SerialCommunicator}.
-   * @param message
-   *        The message.
-   */
   @Override
   public void notifyMessage(String message) {
-//    System.out.println("notifyMessage() >"+message+"<");
-    inFlow.append(message);
-    processIncomingFlow();
+    if (message == null || message.isEmpty()) {
+      return;
+    }
+    synchronized (inFlowLock) {
+      inFlow.append(message);
+      processIncomingFlow();
+    }
   }
 
-  /**
-   * Processes the data present in {@code inFlow}.
-   * 
-   * As the data flows in in chunks and the operation could require more than 
-   * one call of this method to complete, the seek for acknowledge messages is 
-   * done one character at the time
-   */
   private void processIncomingFlow() {
-    int start = pos;
-    char curr;
-
     for (; pos < inFlow.length(); pos++) {
-      curr = inFlow.charAt(pos);
+      char curr = inFlow.charAt(pos);
       if (curr == LF) {
         if (ignored.length() > 0) {
-          armController.log(
-                  Level.INFO, 
-                  INFO_IGNORED_DATA_FROM_ARM, 
-                  ignored.toString());
-          ignored.delete(0, ignored.length());
+          String line = ignored.toString();
+          SensorRegistry reg = this.sensorRegistry;
+          if (reg == null || !reg.parseSerialTelemetry(line)) {
+            logController(Level.INFO, INFO_IGNORED_DATA_FROM_ARM, line);
+          }
+          ignored.setLength(0);
         }
+        composingId = false;
         ack = 1;
+      } else if (curr == CR) {
+        // Ignore CR in CRLF sequences
       } else if (ack == 1 && curr == 'A') {
         ack = 2;
       } else if (ack == 2 && curr == 'C') {
         ack = 3;
       } else if (ack == 3 && curr == 'K') {
         ack = 4;
-      } else if (ack == 4 && curr == 0x20) {
+      } else if (ack == 4 && curr == ' ') {
         ack = 5;
       } else if (ack == 5 && curr == ID_OPENING_CHAR) {
-        start = pos;
         if (composingId) {
           ack = 0;
-          System.out.println(
-                  armController.getExistingLabel(LOG_CORRUPTED_DATA)
-          );
+          composingId = false;
+          logController(Level.SEVERE, LOG_CORRUPTED_DATA);
         } else {
           composingId = true;
           currentId = new StringBuilder();
         }
       } else if (ack == 5 && curr == ID_CLOSING_CHAR) {
         ack = 0;
-        if (composingId) {
+        if (composingId && currentId.length() > 0) {
           composingId = false;
           removeId(currentId.toString());
-//          String prefix = inFlow.substring(0, start);
-//          armController.log(Level.SEVERE, prefix);
-//          inFlow.replace(0, start+pos+1, "");
-//          pos = 0;
-//          System.out.println(String.format("command %s", prefix));
-//          System.out.println(String.format("id: %s", currentId.toString()));
         } else {
-          String wrongData = inFlow.substring(0, pos+1);
-//          inFlow.replace(0, pos+1, "");
-//          pos = 0;
-          armController.log(Level.SEVERE, LOG_WRONG_DATA, wrongData);
-        }        
+          composingId = false;
+          String wrongData = inFlow.substring(0, pos + 1);
+          logController(Level.SEVERE, LOG_WRONG_DATA, wrongData);
+        }
       } else if (composingId) {
         if (curr >= '0' && curr <= '9') {
           currentId.append(curr);
         } else {
           ack = 0;
-          armController.log(Level.SEVERE, LOG_CORRUPTED_DATA);
+          composingId = false;
+          logController(Level.SEVERE, LOG_CORRUPTED_DATA);
         }
-      } else if (curr != CR) {
+      } else {
+        ack = 0;
         ignored.append(curr);
       }
     }
@@ -367,58 +428,60 @@ public class Dispatcher implements SerialCommunicatorListener {
     pos = 0;
   }
 
- /**
-   * Removes the id from the FIFO queue.
-   * @param id 
-   *        The id of the command to be removed.
-   */
   private void removeId(String id) {
-    ListIterator<ArmCommand> iter = queue.listIterator();
-    ArmCommand item = null;
-    String itemId;
-    boolean first = true;
-    boolean found = false;
-    List skipped = new LinkedList<ArmCommand>();
-    while(iter.hasNext()) {
-      item = iter.next();
-      itemId = item.getId();
-      if (itemId.compareTo(id) == 0) {
-        found = true;
-        break;
-      }
-      first = false;
-      skipped.add(item);
+    CountDownLatch latch = inFlightLatches.remove(id);
+    if (latch != null) {
+      latch.countDown();
     }
-    
-    if (found) {
-      armController.log(Level.INFO, LOG_COMMAND_EXECUTED, item);
-      queue.remove(item);
-      /*
-       * If it wasn't the first in the list, it means that we did not receive a
-       * number of acknowledges and hence we suppose that those commands have 
-       * not been executed. 
-       */
-      if (!first) {
-        armController.log(
-                Level.SEVERE, armController.getExistingLabel(LOG_CORRUPTED_DATA)
-        );
-        /*
-         * Proceed removing from the FIFO queue all skipped items.
-         */
-        iter = skipped.listIterator();
-        while(iter.hasNext()) {
-          item = iter.next();
-          armController.log(
-                  Level.SEVERE,
-                  LOG_COMMAND_NOT_EXECUTED, 
-                  item
-          );
-          queue.remove(item);
+
+    ArmCommand matched = null;
+    List<ArmCommand> skipped = new ArrayList<>();
+
+    synchronized (pendingAckQueue) {
+      Iterator<ArmCommand> iter = pendingAckQueue.iterator();
+      while (iter.hasNext()) {
+        ArmCommand item = iter.next();
+        if (item.getId().equals(id)) {
+          matched = item;
+          break;
         }
-      } else {
+        skipped.add(item);
+      }
+
+      if (matched != null) {
+        for (ArmCommand s : skipped) {
+          pendingAckQueue.remove(s);
+          CountDownLatch skippedLatch = inFlightLatches.remove(s.getId());
+          if (skippedLatch != null) {
+            skippedLatch.countDown();
+          }
+        }
+        pendingAckQueue.remove(matched);
+      }
+    }
+
+    if (matched != null) {
+      logController(Level.INFO, LOG_COMMAND_EXECUTED, matched);
+      if (!skipped.isEmpty()) {
+        logController(Level.SEVERE, LOG_CORRUPTED_DATA);
+        for (ArmCommand s : skipped) {
+          logController(Level.SEVERE, LOG_COMMAND_NOT_EXECUTED, s);
+        }
       }
     } else {
-      armController.log(Level.INFO, LOG_COMMAND_NOT_FOUND, id);
+      logController(Level.INFO, LOG_COMMAND_NOT_FOUND, id);
+    }
+  }
+
+  private void logController(Level level, String key) {
+    if (armController != null) {
+      armController.log(level, armController.getExistingLabel(key));
+    }
+  }
+
+  private void logController(Level level, String key, Object param) {
+    if (armController != null) {
+      armController.log(level, key, param);
     }
   }
 }

@@ -37,7 +37,14 @@ import it.gftblues.sixdofarm.joints.Elbow;
 import it.gftblues.sixdofarm.joints.Joint;
 import it.gftblues.sixdofarm.joints.Shoulder;
 import it.gftblues.sixdofarm.joints.Wrist;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.util.Map;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JScrollPane;
 
 /**
  * Arm controller tab of the {@code SixDOFArmControllerGUI}.
@@ -194,20 +201,17 @@ public class SixDOFArmControlTab
     baseHeight = new javax.swing.JFormattedTextField(numFormat);
     baseHeightLabel = new javax.swing.JLabel();
 
-    setMaximumSize(new java.awt.Dimension(530, 460));
-    setMinimumSize(new java.awt.Dimension(530, 460));
-    setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    setLayout(new BorderLayout());
 
-    innerPanel.setMaximumSize(new java.awt.Dimension(525, 460));
-    innerPanel.setMinimumSize(new java.awt.Dimension(525, 460));
-    innerPanel.setPreferredSize(new java.awt.Dimension(525, 460));
-    innerPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+    innerPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+    innerPanel.setLayout(new BorderLayout(12, 0));
+
+    JPanel slidersColumn = new JPanel();
+    slidersColumn.setLayout(new BoxLayout(slidersColumn, BoxLayout.Y_AXIS));
 
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
     clampPane.setBorder(javax.swing.BorderFactory.createTitledBorder(bundle.getString("TAB_CONTROL_PANEL_CLAMP_PANEL"))); // NOI18N
-    clampPane.setMaximumSize(new java.awt.Dimension(360, 64));
-    clampPane.setMinimumSize(new java.awt.Dimension(360, 64));
-    clampPane.setPreferredSize(new java.awt.Dimension(360, 64));
+    clampPane.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     clampOpenBtn.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/clamp.png"))); // NOI18N
     clampOpenBtn.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_CLAMP_OPEN")); // NOI18N
@@ -236,24 +240,29 @@ public class SixDOFArmControlTab
     clampPaneLayout.setHorizontalGroup(
       clampPaneLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(clampPaneLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(clampOpenBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(6, 6, 6)
-        .addComponent(clampSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(6, 6, 6)
-        .addComponent(clampCloseBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(clampSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 240, Short.MAX_VALUE)
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(clampCloseBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     clampPaneLayout.setVerticalGroup(
       clampPaneLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(clampOpenBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-      .addComponent(clampCloseBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-      .addComponent(clampSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+      .addGroup(clampPaneLayout.createSequentialGroup()
+        .addGroup(clampPaneLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.CENTER)
+          .addComponent(clampOpenBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+          .addComponent(clampSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+          .addComponent(clampCloseBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+        .addGap(4, 4, 4))
     );
 
-    innerPanel.add(clampPane, new org.netbeans.lib.awtextra.AbsoluteConstraints(5, 5, -1, -1));
+    slidersColumn.add(clampPane);
+    slidersColumn.add(Box.createVerticalStrut(8));
 
     wristPanel.setBorder(javax.swing.BorderFactory.createTitledBorder(bundle.getString("TAB_CONTROL_PANEL_WRIST"))); // NOI18N
-    wristPanel.setMaximumSize(new java.awt.Dimension(360, 120));
-    wristPanel.setMinimumSize(new java.awt.Dimension(360, 120));
+    wristPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     wristAllBackwardBtn.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/left.png"))); // NOI18N
     wristAllBackwardBtn.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_WRIST_BACKWARD")); // NOI18N
@@ -292,15 +301,16 @@ public class SixDOFArmControlTab
     wristVerticalPanel.setLayout(wristVerticalPanelLayout);
     wristVerticalPanelLayout.setHorizontalGroup(
       wristVerticalPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, wristVerticalPanelLayout.createSequentialGroup()
+      .addGroup(wristVerticalPanelLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(wristAllBackwardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(wristVerSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(wristVerSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(wristAllForewardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(wristMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 36, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(0, 2, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(wristMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     wristVerticalPanelLayout.setVerticalGroup(
       wristVerticalPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -348,15 +358,16 @@ public class SixDOFArmControlTab
     wristRotationPanel.setLayout(wristRotationPanelLayout);
     wristRotationPanelLayout.setHorizontalGroup(
       wristRotationPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, wristRotationPanelLayout.createSequentialGroup()
+      .addGroup(wristRotationPanelLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(wristRotateAllLeftBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(wristRotationSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(wristRotationSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(wristRotateAllRightBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(wristRotateCenterBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 36, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(0, 2, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(wristRotateCenterBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     wristRotationPanelLayout.setVerticalGroup(
       wristRotationPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -371,23 +382,23 @@ public class SixDOFArmControlTab
     wristPanel.setLayout(wristPanelLayout);
     wristPanelLayout.setHorizontalGroup(
       wristPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(wristVerticalPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-      .addComponent(wristRotationPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+      .addComponent(wristVerticalPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+      .addComponent(wristRotationPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
     );
     wristPanelLayout.setVerticalGroup(
       wristPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(wristPanelLayout.createSequentialGroup()
         .addComponent(wristVerticalPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(wristRotationPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+        .addGap(8, 8, 8)
+        .addComponent(wristRotationPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(4, 4, 4))
     );
 
-    innerPanel.add(wristPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(5, 92, -1, -1));
+    slidersColumn.add(wristPanel);
+    slidersColumn.add(Box.createVerticalStrut(8));
 
     elbowPanel.setBorder(javax.swing.BorderFactory.createTitledBorder(bundle.getString("TAB_CONTROL_PANEL_ELBOW"))); // NOI18N
-    elbowPanel.setMaximumSize(new java.awt.Dimension(360, 64));
-    elbowPanel.setMinimumSize(new java.awt.Dimension(360, 64));
-    elbowPanel.setPreferredSize(new java.awt.Dimension(360, 64));
+    elbowPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     elbowAllBackwardBrn.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/left.png"))); // NOI18N
     elbowAllBackwardBrn.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_ELBOW_BACKWARD")); // NOI18N
@@ -427,40 +438,43 @@ public class SixDOFArmControlTab
     elbowVerticalPanelLayout.setHorizontalGroup(
       elbowVerticalPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(elbowVerticalPanelLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(elbowAllBackwardBrn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(elbowVerSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(elbowVerSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(elbowAllForewardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(elbowMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 36, javax.swing.GroupLayout.PREFERRED_SIZE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(elbowMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     elbowVerticalPanelLayout.setVerticalGroup(
       elbowVerticalPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(elbowVerticalPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.CENTER)
         .addComponent(elbowAllBackwardBrn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(elbowVerSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addComponent(elbowAllForewardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addComponent(elbowMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-      .addComponent(elbowVerSlider, javax.swing.GroupLayout.Alignment.CENTER, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
     );
 
     javax.swing.GroupLayout elbowPanelLayout = new javax.swing.GroupLayout(elbowPanel);
     elbowPanel.setLayout(elbowPanelLayout);
     elbowPanelLayout.setHorizontalGroup(
       elbowPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(elbowVerticalPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+      .addComponent(elbowVerticalPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
     );
     elbowPanelLayout.setVerticalGroup(
       elbowPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(elbowVerticalPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+      .addGroup(elbowPanelLayout.createSequentialGroup()
+        .addComponent(elbowVerticalPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(4, 4, 4))
     );
 
-    innerPanel.add(elbowPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(5, 237, -1, -1));
+    slidersColumn.add(elbowPanel);
+    slidersColumn.add(Box.createVerticalStrut(8));
 
     shoulderPanel.setBorder(javax.swing.BorderFactory.createTitledBorder(bundle.getString("TAB_CONTROL_PANEL_SHOULDER"))); // NOI18N
-    shoulderPanel.setMaximumSize(new java.awt.Dimension(360, 128));
-    shoulderPanel.setMinimumSize(new java.awt.Dimension(360, 128));
-    shoulderPanel.setPreferredSize(new java.awt.Dimension(360, 128));
+    shoulderPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
     shoulderAllLeftBtn.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/left.png"))); // NOI18N
     shoulderAllLeftBtn.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_SHOULDER_LEFT")); // NOI18N
@@ -499,15 +513,16 @@ public class SixDOFArmControlTab
     shoulderHorPanel.setLayout(shoulderHorPanelLayout);
     shoulderHorPanelLayout.setHorizontalGroup(
       shoulderHorPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, shoulderHorPanelLayout.createSequentialGroup()
+      .addGroup(shoulderHorPanelLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(shoulderAllLeftBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(shoulderHorSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(shoulderHorSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(shoulderAllRightBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(shoulderCenterBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 36, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(0, 0, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(shoulderCenterBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     shoulderHorPanelLayout.setVerticalGroup(
       shoulderHorPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -555,15 +570,16 @@ public class SixDOFArmControlTab
     shoulderVerPanel.setLayout(shoulderVerPanelLayout);
     shoulderVerPanelLayout.setHorizontalGroup(
       shoulderVerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, shoulderVerPanelLayout.createSequentialGroup()
+      .addGroup(shoulderVerPanelLayout.createSequentialGroup()
+        .addContainerGap()
         .addComponent(shoulderAllBackwardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-        .addComponent(shoulderVerSlider, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(shoulderVerSlider, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(shoulderAllForewardBtn, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(shoulderMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 36, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(0, 0, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+        .addComponent(shoulderMiddleBtn, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addContainerGap())
     );
     shoulderVerPanelLayout.setVerticalGroup(
       shoulderVerPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -578,28 +594,34 @@ public class SixDOFArmControlTab
     shoulderPanel.setLayout(shoulderPanelLayout);
     shoulderPanelLayout.setHorizontalGroup(
       shoulderPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-      .addComponent(shoulderHorPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-      .addComponent(shoulderVerPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+      .addComponent(shoulderHorPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+      .addComponent(shoulderVerPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
     );
     shoulderPanelLayout.setVerticalGroup(
       shoulderPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(shoulderPanelLayout.createSequentialGroup()
         .addComponent(shoulderHorPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(18, 18, 18)
-        .addComponent(shoulderVerPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+        .addGap(8, 8, 8)
+        .addComponent(shoulderVerPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(4, 4, 4))
     );
 
-    innerPanel.add(shoulderPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(5, 327, -1, -1));
+    slidersColumn.add(shoulderPanel);
+    slidersColumn.add(Box.createVerticalGlue());
+
+    JScrollPane slidersScroll = new JScrollPane(slidersColumn);
+    slidersScroll.setBorder(BorderFactory.createEmptyBorder());
+    slidersScroll.getVerticalScrollBar().setUnitIncrement(12);
+    innerPanel.add(slidersScroll, BorderLayout.CENTER);
 
     armPanel.setBackground(new java.awt.Color(255, 255, 255));
-    armPanel.setMaximumSize(new java.awt.Dimension(150, 450));
-    armPanel.setMinimumSize(new java.awt.Dimension(150, 450));
-    armPanel.setPreferredSize(new java.awt.Dimension(150, 450));
+    armPanel.setMaximumSize(new java.awt.Dimension(175, 460));
+    armPanel.setMinimumSize(new java.awt.Dimension(175, 460));
+    armPanel.setPreferredSize(new java.awt.Dimension(175, 460));
     armPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     clampHeightPanel.setOpaque(false);
-    clampHeightPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
-
+    clampHeightPanel.setLayout(new BorderLayout(3, 0));
     clampHeight.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
     clampHeight.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_HEIGHT_CLAMP")); // NOI18N
     clampHeight.setFocusLostBehavior(javax.swing.JFormattedTextField.COMMIT);
@@ -608,22 +630,15 @@ public class SixDOFArmControlTab
         clampHeightActionPerformed(evt);
       }
     });
-    clampHeightPanel.add(clampHeight, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 60, -1));
-
+    clampHeightPanel.add(clampHeight, BorderLayout.CENTER);
     clampHeightLabel.setBackground(new java.awt.Color(255, 255, 255));
     clampHeightLabel.setText(bundle.getString("TAB_CONTROL_PANEL_UM")); // NOI18N
-    clampHeightLabel.setInheritsPopupMenu(false);
     clampHeightLabel.setOpaque(true);
-    clampHeightLabel.setPreferredSize(new java.awt.Dimension(9, 12));
-    clampHeightLabel.setRequestFocusEnabled(false);
-    clampHeightPanel.add(clampHeightLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(62, 3, 13, 12));
-
-    armPanel.add(clampHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(70, 60, 75, 20));
+    clampHeightPanel.add(clampHeightLabel, BorderLayout.EAST);
+    armPanel.add(clampHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(78, 56, 92, 26));
 
     elbowHeightPanel.setOpaque(false);
-    elbowHeightPanel.setPreferredSize(new java.awt.Dimension(83, 20));
-    elbowHeightPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
-
+    elbowHeightPanel.setLayout(new BorderLayout(3, 0));
     elbowHeight.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
     elbowHeight.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_HEIGHT_WRIST")); // NOI18N
     elbowHeight.addActionListener(new java.awt.event.ActionListener() {
@@ -631,21 +646,15 @@ public class SixDOFArmControlTab
         elbowHeightActionPerformed(evt);
       }
     });
-    elbowHeightPanel.add(elbowHeight, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 60, -1));
-
+    elbowHeightPanel.add(elbowHeight, BorderLayout.CENTER);
     elbowHeightLabel.setBackground(new java.awt.Color(255, 255, 255));
     elbowHeightLabel.setText(bundle.getString("TAB_CONTROL_PANEL_UM")); // NOI18N
-    elbowHeightLabel.setInheritsPopupMenu(false);
     elbowHeightLabel.setOpaque(true);
-    elbowHeightLabel.setPreferredSize(new java.awt.Dimension(9, 12));
-    elbowHeightLabel.setRequestFocusEnabled(false);
-    elbowHeightPanel.add(elbowHeightLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(62, 3, 13, 12));
-
-    armPanel.add(elbowHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(70, 170, 75, 20));
+    elbowHeightPanel.add(elbowHeightLabel, BorderLayout.EAST);
+    armPanel.add(elbowHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(78, 166, 92, 26));
 
     shoulderHeightPanel.setOpaque(false);
-    shoulderHeightPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
-
+    shoulderHeightPanel.setLayout(new BorderLayout(3, 0));
     shoulderHeight.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
     shoulderHeight.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_HEIGHT_ELBOW")); // NOI18N
     shoulderHeight.addActionListener(new java.awt.event.ActionListener() {
@@ -653,22 +662,15 @@ public class SixDOFArmControlTab
         shoulderHeightActionPerformed(evt);
       }
     });
-    shoulderHeightPanel.add(shoulderHeight, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 60, -1));
-
+    shoulderHeightPanel.add(shoulderHeight, BorderLayout.CENTER);
     shoulderHeightLabel.setBackground(new java.awt.Color(255, 255, 255));
     shoulderHeightLabel.setText(bundle.getString("TAB_CONTROL_PANEL_UM")); // NOI18N
-    shoulderHeightLabel.setInheritsPopupMenu(false);
     shoulderHeightLabel.setOpaque(true);
-    shoulderHeightLabel.setPreferredSize(new java.awt.Dimension(9, 12));
-    shoulderHeightLabel.setRequestFocusEnabled(false);
-    shoulderHeightPanel.add(shoulderHeightLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(62, 3, 13, 12));
-
-    armPanel.add(shoulderHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(70, 260, 75, 20));
+    shoulderHeightPanel.add(shoulderHeightLabel, BorderLayout.EAST);
+    armPanel.add(shoulderHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(78, 256, 92, 26));
 
     baseHeightPanel.setOpaque(false);
-    baseHeightPanel.setPreferredSize(new java.awt.Dimension(83, 20));
-    baseHeightPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
-
+    baseHeightPanel.setLayout(new BorderLayout(3, 0));
     baseHeight.setHorizontalAlignment(javax.swing.JTextField.TRAILING);
     baseHeight.setToolTipText(bundle.getString("TAB_CONTROL_PANEL_HEIGHT_SHOULDER")); // NOI18N
     baseHeight.addActionListener(new java.awt.event.ActionListener() {
@@ -676,21 +678,19 @@ public class SixDOFArmControlTab
         baseHeightActionPerformed(evt);
       }
     });
-    baseHeightPanel.add(baseHeight, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 60, -1));
-
+    baseHeightPanel.add(baseHeight, BorderLayout.CENTER);
     baseHeightLabel.setBackground(new java.awt.Color(255, 255, 255));
     baseHeightLabel.setText(bundle.getString("TAB_CONTROL_PANEL_UM")); // NOI18N
-    baseHeightLabel.setInheritsPopupMenu(false);
     baseHeightLabel.setOpaque(true);
-    baseHeightLabel.setPreferredSize(new java.awt.Dimension(9, 12));
-    baseHeightLabel.setRequestFocusEnabled(false);
-    baseHeightPanel.add(baseHeightLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(62, 3, 13, 12));
+    baseHeightPanel.add(baseHeightLabel, BorderLayout.EAST);
+    armPanel.add(baseHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(78, 356, 92, 26));
 
-    armPanel.add(baseHeightPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(70, 360, 75, 20));
+    JPanel armWrapper = new JPanel(new BorderLayout());
+    armWrapper.setPreferredSize(new Dimension(175, 460));
+    armWrapper.add(armPanel, BorderLayout.NORTH);
+    innerPanel.add(armWrapper, BorderLayout.EAST);
 
-    innerPanel.add(armPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(370, 5, -1, -1));
-
-    add(innerPanel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    add(innerPanel, BorderLayout.CENTER);
   }// </editor-fold>//GEN-END:initComponents
 
   private void clampOpenBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clampOpenBtnActionPerformed

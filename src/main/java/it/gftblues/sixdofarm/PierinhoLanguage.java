@@ -1,21 +1,5 @@
 package it.gftblues.sixdofarm;
 
-import it.gftblues.sixdofarm.joints.Clamp;
-import it.gftblues.sixdofarm.joints.Elbow;
-import it.gftblues.sixdofarm.joints.Joint;
-import it.gftblues.sixdofarm.joints.Shoulder;
-import it.gftblues.sixdofarm.joints.Wrist;
-import java.io.BufferedReader;
-import java.io.FileNotFoundException;
-import java.io.FileReader;
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
  * Copyright 2020 Gabriele Tafuro
  * 
@@ -35,317 +19,260 @@ import java.util.regex.Pattern;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.joints.Joint;
+import it.gftblues.sixdofarm.lang.Parser;
+import it.gftblues.sixdofarm.lang.PihoException;
+import it.gftblues.sixdofarm.lang.PihoInterpreter;
+import it.gftblues.sixdofarm.lang.Stmt;
+import it.gftblues.sixdofarm.lang.VirtualArmDriver;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
- * The Pierin-oh! language is a trivial coding language to provide commands to
- * the robotic arm.
+ * Facade for Pierin-oh! Script 2.0 ({@code .piho}) parsing, dry-run static &amp;
+ * collision verification, and low-level joint command metadata.
  *
  * @author Gabriele Tafuro
- *
  * @since 1.0
  */
 public class PierinhoLanguage {
 
-  /**
-   * Line feed.
-   */
-  private static final String LF = "\n";
+  private static final Logger LOGGER = Logger.getLogger(PierinhoLanguage.class.getName());
 
-  /**
-   * Index of the action reported in the {@code Array[]} returned from the 
-   * {@code getValidCommand()} method.
-   */
+  public static final String ACTION_SPEED = "SPEED";
+  public static final String ACTION_RELAX = "RELAX";
+  public static final int SPEED_MIN = 1;
+  public static final int SPEED_MAX = 100;
+
+  private static final Pattern SINGLE_CMD_PATTERN =
+          Pattern.compile("^([A-Za-z]+)(?:\\s*(-?[0-9]+))?$");
+
   public static final int COMMAND_ACTION = 0;
-
-  /**
-   * Index of the amount reported in the {@code Array[]} returned from the 
-   * {@code getValidCommand()} method.
-   */
   public static final int COMMAND_AMOUNT = 1;
-
-  /**
-   * Index of the possible error reported in the {@code Array[]} returned from the 
-   * {@code getValidCommand()} method.
-   */
   public static final int COMMAND_ERROR = 2;
 
-  /**
-   * String error raised for a command not found.
-   */
   public static final String ERROR_NO_COMMAND_FOUND = "ERROR_NO_COMMAND_FOUND";
-
-  /**
-   * String error raised for an invalid command.
-   */
   public static final String ERROR_INVALID_COMMAND = "ERROR_INVALID_COMMAND";
-
-  /**
-   * String error raised for an unexpected.
-   */
   public static final String ERROR_UNEXPECTED_VALUE = "ERROR_UNEXPECTED_VALUE";
+  public static final String ERROR_INVALID_VALUE_FOR_COMMAND = "ERROR_INVALID_VALUE_FOR_COMMAND";
+  public static final String ERROR_POSSIBLE_COLLISION = "ERROR_POSSIBLE_COLLISION";
 
-  /**
-   * String error raised for an invalid value for a given command.
-   */
-  public static final String ERROR_INVALID_VALUE_FOR_COMMAND = 
-          "ERROR_INVALID_VALUE_FOR_COMMAND";
+  private static final Map<String, PierinhoCommand> commands = populateCommands();
 
-  /**
-   * String error raised for a possible collision if the command is executed.
-   */
-  public static final String ERROR_POSSIBLE_COLLISION =
-          "ERROR_POSSIBLE_COLLISION";
-
-
-  /**
-   * Map with all valid commands used by the Pierin-oh! language.
-   */
-  private static final Map<String,PierinhoCommand> commands = populateCommands();
-
-  /**
-   * A reference to the arm controller.
-   */
   private final SixDOFArmController armController;
 
   /**
-   * Default constructor.
+   * Result of parsing and dry-run simulating a {@code .piho} 2.0 script.
    */
-  public PierinhoLanguage() {
-    armController = null;
-//    populateCommands();
+  public static final class VerificationResult {
+    private final List<String> errors;
+    private final List<Stmt> statements;
+    private final int simulatedSteps;
+    private final int simulatedMotions;
+    private final ArmPose finalPose;
+
+    public VerificationResult(
+            List<String> errors,
+            List<Stmt> statements,
+            int simulatedSteps,
+            int simulatedMotions,
+            ArmPose finalPose
+    ) {
+      this.errors = Collections.unmodifiableList(errors);
+      this.statements = Collections.unmodifiableList(statements);
+      this.simulatedSteps = simulatedSteps;
+      this.simulatedMotions = simulatedMotions;
+      this.finalPose = finalPose;
+    }
+
+    public boolean isValid() {
+      return errors.isEmpty();
+    }
+
+    public List<String> getErrors() {
+      return errors;
+    }
+
+    public List<Stmt> getStatements() {
+      return statements;
+    }
+
+    public int getSimulatedSteps() {
+      return simulatedSteps;
+    }
+
+    public int getSimulatedMotions() {
+      return simulatedMotions;
+    }
+
+    public ArmPose getFinalPose() {
+      return finalPose;
+    }
   }
 
-  /**
-   * Constructor.
-   * @param armController 
-   *        The arm controller used for sending command to the robotic arm.
-   */
+  public PierinhoLanguage() {
+    this.armController = null;
+  }
+
   public PierinhoLanguage(SixDOFArmController armController) {
     this.armController = armController;
-//    populateCommands();
   }
 
-  /**
-   * Runs the program contained in the file {@code pathname}.
-   * @param pathname 
-   *        The pathname of the program.
-   */
-  public void run(String pathname) { 
-    if (armController == null) {
+  public void run(String pathname) {
+    if (armController == null || pathname == null || pathname.isBlank()) {
       return;
     }
-    FileReader fr;
     try {
-      fr = new FileReader(pathname);
-    } catch (FileNotFoundException ex) {
-      fr = null;
-      Logger.getLogger(SixDOFArmController.class.getName()).log(Level.SEVERE, null, ex);
+      String source = Files.readString(Path.of(pathname), StandardCharsets.UTF_8);
+      armController.runProgram(source);
+    } catch (IOException ex) {
+      LOGGER.log(Level.SEVERE, "Unable to read Pierin-oh! program file: " + pathname, ex);
+      armController.notifyError(
+              String.format(armController.getExistingLabel("ERROR_FILE_DOES_NOT_EXIST"), pathname)
+      );
     }
-    if (fr != null) {
-      try (BufferedReader reader = new BufferedReader(fr)) {
-        String line;
-        boolean endProgram = true;
-        StringBuilder program = new StringBuilder();
-        while(!endProgram && (line = reader.readLine()) != null) {
-          program.append(line).append(LF);
-        }
-        armController.runProgram(program.toString());
-      } catch (IOException ex) {
-        Logger.getLogger(SixDOFArmController.class.getName()).log(Level.SEVERE, null, ex);
-      }
-    }
-  }
-  
-  /**
-   * Executes a command.
-   * @param command
-   *        The command to be executed.
-   * @param line
-   *        The line number of the program.
-   * 
-   * <strong>Note:</strong>
-   * <p>The line is used only to report where an error is located.</p>
-   * @return {@code true} if the command is successfully executed, {@code false} 
-   * otherwise.
-   */
-  public boolean executeCommand(String command, int line) {
-    if (armController == null) {
-      return false;
-    }
-    String[] cmd = getValidCommand(command);
-    int val;
-    if (cmd[COMMAND_ERROR] == null) {
-      String action = cmd[COMMAND_ACTION];
-      val = Integer.parseInt(cmd[COMMAND_AMOUNT]);
-      boolean allowed = true;
-      if (action.compareTo(Shoulder.ACTION_SH) == 0) {
-        armController.moveShoulderHorizontally(val);
-      } else if (action.compareTo(Shoulder.ACTION_SV) == 0) {
-        allowed = armController.moveShoulderVertically(val);
-      } else if (action.compareTo(Elbow.ACTION_EV) == 0) {
-        allowed = armController.moveElbowVertically(val);
-      } else if (action.compareTo(Wrist.ACTION_WR) == 0) {
-        armController.rotateWrist(val);
-      } else if (action.compareTo(Wrist.ACTION_WV) == 0) {
-        allowed = armController.moveWristVertically(val);
-      } else if (action.compareTo(Clamp.ACTION_CO) == 0) {
-        armController.openClamp();
-      } else if (action.compareTo(Clamp.ACTION_CC) == 0) {
-        armController.closeClamp();
-      } else if (action.compareTo(Clamp.ACTION_CS) == 0) {
-        armController.setClamp(val);
-      } else {
-        armController.notifyError(
-                String.format(
-                        armController.getExistingLabel(ERROR_INVALID_COMMAND),
-                        command,
-                        line+1
-                )
-        );
-        return false;
-      }
-      if (!allowed) {
-        armController.notifyError(
-                String.format(
-                        armController.getExistingLabel(ERROR_POSSIBLE_COLLISION),
-                        command
-                )
-        );
-        return false;
-      }
-    }
-    return true;
   }
 
   /**
-   * Gets a valid command.
-   * @param command
-   *        The command to be validated.
-   * @return A {@code String} array where:
-   * <ul>
-   * <li>at the COMMAND_ACTION index is located the command;</li>
-   * <li>at the COMMAND_AMOUT index is located the amount;</li>
-   * <li>at the COMMAND_ERROR index is located the error (if the {@code command}
-   * is invalid).</li>
-   * </ul>
+   * Parses and dry-run simulates a {@code .piho} 2.0 script against a
+   * {@link VirtualArmDriver} and {@link CollisionDetector} without moving
+   * physical hardware.
+   */
+  public static VerificationResult verifyProgram(
+          String program,
+          ArmPose startPose,
+          CollisionDetector detector
+  ) {
+    return verifyProgram(program, startPose, detector, new SensorRegistry());
+  }
+
+  public static VerificationResult verifyProgram(
+          String program,
+          ArmPose startPose,
+          CollisionDetector detector,
+          SensorRegistry liveSensors
+  ) {
+    ArmPose initialPose = startPose != null ? startPose : ArmPose.HOME;
+    if (program == null || program.isBlank()) {
+      return new VerificationResult(Collections.emptyList(), Collections.emptyList(), 0, 0, initialPose);
+    }
+
+    try {
+      List<Stmt> ast = Parser.parse(program);
+      VirtualArmDriver virtualArm = new VirtualArmDriver(initialPose, detector);
+      SensorRegistry snapshot = liveSensors != null ? liveSensors.snapshot() : new SensorRegistry();
+      PihoInterpreter interpreter = new PihoInterpreter(virtualArm, snapshot, true, () -> false, null);
+      interpreter.execute(ast);
+      return new VerificationResult(
+              Collections.emptyList(),
+              ast,
+              interpreter.getStepCount(),
+              virtualArm.getMotionCount(),
+              virtualArm.getCurrentPose()
+      );
+    } catch (PihoException ex) {
+      return new VerificationResult(
+              Collections.singletonList(ex.getMessage()),
+              Collections.emptyList(),
+              0,
+              0,
+              initialPose
+      );
+    }
+  }
+
+  /**
+   * Validates a low-level joint command string (used by {@code CommandDlg} and
+   * direct serial terminal input).
    */
   public static String[] getValidCommand(String command) {
-    String retval[] = new String[3];
-    Pattern commandPattern = Pattern.compile("^[A-Za-z]+");
-    Pattern valuePattern = Pattern.compile("-?[0-9]+$");
-    Matcher matcherCommand = commandPattern.matcher(command);
-    Matcher matcherValue = valuePattern.matcher(command);
-    int val = 0;
-    boolean foundVal = false;
-
-    if (matcherCommand.find()) {
-      retval[COMMAND_ACTION] = matcherCommand.group(0);
-      PierinhoCommand pc = commands.get(retval[COMMAND_ACTION].toUpperCase());
-      if (pc != null) {
-        if (matcherValue.find()) {
-          val = Integer.parseInt(matcherValue.group(0));
-          foundVal = true;
-        }
-        retval[COMMAND_AMOUNT] = ""+val;
-        if (foundVal && !pc.hasParameter()) {
-          retval[COMMAND_ERROR] = ERROR_UNEXPECTED_VALUE;
-          return retval;
-        }
-        if (val < pc.getMin() || val > pc.getMax()) {
-          retval[COMMAND_ERROR] = ERROR_INVALID_VALUE_FOR_COMMAND;
-          return retval;
-        }
-      } else {
-        retval[COMMAND_AMOUNT] = null;
-        retval[COMMAND_ERROR] = ERROR_NO_COMMAND_FOUND;
-        return retval;
-      }
-    } else {
+    String[] retval = new String[3];
+    if (command == null) {
       retval[COMMAND_ACTION] = null;
       retval[COMMAND_AMOUNT] = null;
       retval[COMMAND_ERROR] = ERROR_NO_COMMAND_FOUND;
+      return retval;
     }
+
+    String trimmed = command.trim();
+    Matcher matcher = SINGLE_CMD_PATTERN.matcher(trimmed);
+    if (!matcher.matches()) {
+      retval[COMMAND_ACTION] = trimmed.isEmpty() ? null : trimmed;
+      retval[COMMAND_AMOUNT] = null;
+      retval[COMMAND_ERROR] = ERROR_NO_COMMAND_FOUND;
+      return retval;
+    }
+
+    String action = matcher.group(1).toUpperCase();
+    String rawValue = matcher.group(2);
+    retval[COMMAND_ACTION] = action;
+
+    PierinhoCommand pc = commands.get(action);
+    if (pc == null) {
+      retval[COMMAND_AMOUNT] = null;
+      retval[COMMAND_ERROR] = ERROR_NO_COMMAND_FOUND;
+      return retval;
+    }
+
+    boolean foundVal = rawValue != null;
+    int val = 0;
+    if (foundVal) {
+      try {
+        val = Integer.parseInt(rawValue);
+      } catch (NumberFormatException ex) {
+        retval[COMMAND_AMOUNT] = rawValue;
+        retval[COMMAND_ERROR] = ERROR_INVALID_VALUE_FOR_COMMAND;
+        return retval;
+      }
+    }
+    retval[COMMAND_AMOUNT] = Integer.toString(val);
+
+    if (foundVal && !pc.hasParameter()) {
+      retval[COMMAND_ERROR] = ERROR_UNEXPECTED_VALUE;
+      return retval;
+    }
+    if (val < pc.getMin() || val > pc.getMax()) {
+      retval[COMMAND_ERROR] = ERROR_INVALID_VALUE_FOR_COMMAND;
+      return retval;
+    }
+
     retval[COMMAND_ERROR] = null;
     return retval;
   }
-  
-  /**
-   * Gets a {@code String} array with all valid commands.
-   * @return The {@code String} array with all valid commands.
-   */
+
   public static String[] getCommandList() {
-    return commands.keySet().toArray(new String[commands.size()]);
+    return commands.keySet().toArray(new String[0]);
   }
 
-  /**
-   * Creates all valid commands for the Pierin-oh! language.
-   * @return {@code Map<String,PierinhoCommand>} with the commands.
-   */
-  private static Map<String,PierinhoCommand> populateCommands() {
-    Map<String,PierinhoCommand> cmds = new HashMap<>();
-    if (cmds.isEmpty()) {
-      Map<String, Joint> joints = SixDOFArmController.getJoints();
-      joints.forEach((key, value) -> {
-        cmds.putAll(value.getCommands());
-      });
-/*      Joint joint;
-
-      joint = new Shoulder();
-      cmds.putAll(joint.getCommands());
-      joint = new Elbow();
-      cmds.putAll(joint.getCommands());
-      joint = new Wrist();
-      cmds.putAll(joint.getCommands());
-      joint = new Clamp();
-      cmds.putAll(joint.getCommands());*/
-/*
-      commands.put(ACTION_SHOULDER_MOVE_HORIZONTALLY, 
-              new PierinhoCommand(ACTION_SHOULDER_MOVE_HORIZONTALLY, -90, 90)
-      );
-      commands.put(ACTION_SHOULDER_MOVE_VERTICALLY, 
-              new PierinhoCommand(ACTION_SHOULDER_MOVE_VERTICALLY, -90, 90)
-      );
-      commands.put(ACTION_ELBOW_MOVE_VERTICALLY, 
-              new PierinhoCommand(ACTION_ELBOW_MOVE_VERTICALLY, -90, 90)
-      );
-      commands.put(ACTION_WRIST_ROTATE, 
-              new PierinhoCommand(ACTION_WRIST_ROTATE, -90, 90)
-      );
-      commands.put(ACTION_WRIST_MOVE_VERTICALLY, 
-              new PierinhoCommand(ACTION_WRIST_MOVE_VERTICALLY, -90, 90)
-      );
-      commands.put(ACTION_CLAMP_OPEN, 
-              new PierinhoCommand(ACTION_CLAMP_OPEN)
-      );
-      commands.put(ACTION_CLAMP_CLOSE, 
-              new PierinhoCommand(ACTION_CLAMP_CLOSE)
-      );
-      commands.put(ACTION_CLAMP_SET, 
-              new PierinhoCommand(ACTION_CLAMP_SET, 20, 90)
-      );*/
-    }
+  private static Map<String, PierinhoCommand> populateCommands() {
+    Map<String, PierinhoCommand> cmds = new HashMap<>();
+    Map<String, Joint> joints = SixDOFArmController.getJoints();
+    joints.forEach((key, value) -> cmds.putAll(value.getCommands()));
     return cmds;
   }
-  
-  /**
-   * Gets the {@code PierinhoCommand} referred to the {@code action}.
-   * @param action
-   *        The action for which the command is required.
-   * @return If found, the {@code PierinhoCommand}, {@code null} otherwise. 
-   */
+
   public static PierinhoCommand getCommand(String action) {
-    return commands.get(action);
+    if (action == null) {
+      return null;
+    }
+    return commands.get(action.toUpperCase());
   }
-  
-  /**
-   * Verifies if the {@code line} is a comment.
-   * @param line
-   *        The line to be tested.
-   * @return {@code true} if a comment, {@code false} otherwise.
-   */
+
   public static boolean isComment(String line) {
     if (line == null) {
       return false;
     }
-    return line.matches("^\\s*#.*$");
+    return line.matches("^\\s*(#|//).*$");
   }
 }

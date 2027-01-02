@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Pierin-oh! — Tappetino di Calibrazione Tavolo (12 × 5 cm)</title>
+<style>
+  @page { size: A4 landscape; margin: 15mm; }
+  body { font-family: system-ui, -apple-system, sans-serif; color: #111; margin: 20px; }
+  h1 { font-size: 16pt; margin: 0 0 6px 0; }
+  p { font-size: 10pt; margin: 0 0 14px 0; max-width: 780px; }
+  .mat-wrap { position: relative; width: 220mm; height: 120mm; border: 1px dashed #999; padding: 15mm; box-sizing: border-box; }
+  /* Exact 120mm x 50mm workspace rectangle (x in [-0.06, +0.06] m, y in [0.24, 0.29] m) */
+  .work-area {
+    position: absolute;
+    left: 50mm;
+    top: 25mm;
+    width: 120mm;
+    height: 50mm;
+    border: 1.5pt solid #222;
+    background: repeating-linear-gradient(0deg, transparent, transparent 9.7mm, #eee 10mm),
+                repeating-linear-gradient(90deg, transparent, transparent 9.7mm, #eee 10mm);
+  }
+  .corner {
+    position: absolute;
+    width: 10mm;
+    height: 10mm;
+    transform: translate(-50%, -50%);
+    border: 2pt solid #000;
+    background: conic-gradient(#000 0 90deg, #fff 90deg 180deg, #000 180deg 270deg, #fff 270deg 360deg);
+    border-radius: 50%;
+  }
+  .lbl { position: absolute; font-size: 8.5pt; font-weight: 700; white-space: nowrap; background: #fff; padding: 1px 3px; }
+  .c1 { left: 0; top: 0; }       .l1 { left: -2mm; top: -12mm; }
+  .c2 { left: 100%; top: 0; }    .l2 { left: 95%; top: -12mm; }
+  .c3 { left: 100%; top: 100%; } .l3 { left: 95%; top: 106%; }
+  .c4 { left: 0; top: 100%; }    .l4 { left: -2mm; top: 106%; }
+  .base-hint {
+    position: absolute;
+    left: 50mm;
+    top: 88mm;
+    width: 120mm;
+    text-align: center;
+    font-size: 10pt;
+    font-weight: 700;
+    border-top: 2pt solid #c00;
+    padding-top: 4px;
+    color: #b00;
+  }
+</style>
+</head>
+<body>
+  <h1>Pierin-oh! — Tappetino di Calibrazione 4 Punti (Stampa 100% / Scala reale)</h1>
+  <p>Stampa questa pagina in formato <strong>A4 orizzontale al 100% (senza adattamento)</strong> e posiziona il centro della base di Pierin-oh! esattamente a <strong>24 cm dietro il bordo inferiore (3–4)</strong>, centrato orizzontalmente. Poi nel tab <strong>AI Assistant (Gemini)</strong> premi <strong>Calibrate Table (4 pts)...</strong> e clicca i centri dei 4 bersagli nell'ordine <strong>1 → 2 → 3 → 4</strong>.</p>
+  <div class="mat-wrap">
+    <div class="work-area">
+      <div class="corner c1"></div><div class="lbl l1">1. TL (-0.06, 0.29 m)</div>
+      <div class="corner c2"></div><div class="lbl l2">2. TR (+0.06, 0.29 m)</div>
+      <div class="corner c3"></div><div class="lbl l3">3. BR (+0.06, 0.24 m)</div>
+      <div class="corner c4"></div><div class="lbl l4">4. BL (-0.06, 0.24 m)</div>
+    </div>
+    <div class="base-hint">▲ Lato rivolto verso il braccio (centro base di Pierin-oh! a 24 cm da linea 3–4) ▲</div>
+  </div>
+</body>
+</html>

@@ -137,9 +137,11 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     saveBtn = new javax.swing.JButton();
     saveAsBtn = new javax.swing.JButton();
     insertCommandBtn = new javax.swing.JButton();
+    recordPoseBtn = new javax.swing.JButton();
     programPathLabel = new javax.swing.JLabel();
     verifyBtn = new javax.swing.JButton();
     runBtn = new javax.swing.JButton();
+    stopBtn = new javax.swing.JButton();
     outputPanel = new javax.swing.JPanel();
     outputLabel = new javax.swing.JLabel();
     outputAreaPanel = new javax.swing.JScrollPane();
@@ -189,7 +191,10 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
       }
     });
 
-    programPathLabel.setText("program path");
+    recordPoseBtn.setText(bundle.getString("TAB_PROGRAM_RECORD_POSE_BTN")); // NOI18N
+    recordPoseBtn.addActionListener(evt -> gui.recordCurrentPoseToProgram());
+
+    programPathLabel.setText("");
 
     verifyBtn.setText(bundle.getString("TAB_PROGRAM_VERIFY_BTN")); // NOI18N
     verifyBtn.setActionCommand(bundle.getString("TAB_PROGRAM_VERIFY_BTN")); // NOI18N
@@ -204,6 +209,14 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     runBtn.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         runBtnActionPerformed(evt);
+      }
+    });
+
+    stopBtn.setText(bundle.getString("TAB_PROGRAM_STOP_BTN")); // NOI18N
+    stopBtn.setActionCommand(bundle.getString("TAB_PROGRAM_STOP_BTN")); // NOI18N
+    stopBtn.addActionListener(new java.awt.event.ActionListener() {
+      public void actionPerformed(java.awt.event.ActionEvent evt) {
+        stopBtnActionPerformed(evt);
       }
     });
 
@@ -257,8 +270,10 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
               .addComponent(saveBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(loadBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(insertCommandBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+              .addComponent(recordPoseBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(verifyBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(runBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+              .addComponent(stopBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(clearBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))))
         .addContainerGap())
     );
@@ -279,10 +294,14 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
             .addComponent(saveAsBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(insertCommandBtn)
-            .addGap(18, 18, 18)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(recordPoseBtn)
+            .addGap(12, 12, 12)
             .addComponent(verifyBtn)
             .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
             .addComponent(runBtn)
+            .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+            .addComponent(stopBtn)
             .addGap(0, 0, Short.MAX_VALUE)))
         .addGap(18, 18, 18)
         .addComponent(outputPanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -306,63 +325,20 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   }// </editor-fold>//GEN-END:initComponents
 
   private void verifyBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_verifyBtnActionPerformed
-    String[] lines = program.getText().split("\n");
-    int len = lines.length;
-    boolean verified = true;
-//    PierinhoLanguage lang = new PierinhoLanguage();
-    String[] commandInfo;
-    if (len == 0 || (len == 1 && lines[0].trim().length() == 0)) {
-      notifyProgramMessage(
-              Level.INFO,
-              "MSG_NOTHING_TO_VERIFY"
-      );
+    String code = program.getText();
+    if (code == null || code.isBlank()) {
+      notifyProgramMessage(Level.INFO, "MSG_NOTHING_TO_VERIFY");
+      return;
+    }
+    notifyProgramMessage(Level.INFO, "MSG_VERIFYING_CODE");
+    PierinhoLanguage.VerificationResult result = armController.verifyProgram(code);
+    if (result.isValid()) {
+      notifyProgramMessage(Level.INFO, "MSG_VERIFICATION_COMPLETED_SUCCESSFULLY");
     } else {
-      int errors = 0;
-      notifyProgramMessage(
-              Level.INFO,
-              "MSG_VERIFYING_CODE"
-      );
-      for (int i = 0; i < len; i++) {
-        if (lines[i].trim().length() > 0) {
-          if (!PierinhoLanguage.isComment(lines[i])) {
-            commandInfo = PierinhoLanguage.getValidCommand(lines[i]);
-            if (commandInfo[PierinhoLanguage.COMMAND_ERROR] != null) {
-              verified = false;
-              errors++;
-              if (commandInfo[PierinhoLanguage.COMMAND_ERROR].compareTo(
-                      PierinhoLanguage.ERROR_NO_COMMAND_FOUND) == 0) {
-                notifyProgramMessage(
-                        Level.INFO,
-                        "ERROR_INVALID_COMMAND_IN_LIST",
-                        commandInfo[PierinhoLanguage.COMMAND_ACTION],
-                        i+1
-                );
-              } else {
-                notifyProgramMessage(
-                        Level.INFO,
-                        "ERROR_INVALID_VALUE_FOR_COMMAND",
-                        commandInfo[PierinhoLanguage.COMMAND_AMOUNT],
-                        commandInfo[PierinhoLanguage.COMMAND_ACTION],
-                        i+1
-                );
-              }
-//              break;
-            }
-          }
-        }
+      for (String err : result.getErrors()) {
+        notifyProgramMessage(Level.SEVERE, err);
       }
-      if (verified) {
-        notifyProgramMessage(
-                Level.INFO,
-                "MSG_VERIFICATION_COMPLETED_SUCCESSFULLY"
-        );
-      } else {
-        notifyProgramMessage(
-                Level.INFO,
-                "MSG_VERIFICATION_FOUND_ERRORS",
-                errors
-        );
-      }
+      notifyProgramMessage(Level.SEVERE, "MSG_VERIFICATION_FOUND_ERRORS", result.getErrors().size());
     }
   }//GEN-LAST:event_verifyBtnActionPerformed
 
@@ -394,6 +370,10 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     armController.runProgram(program.getText());
   }//GEN-LAST:event_runBtnActionPerformed
 
+  private void stopBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_stopBtnActionPerformed
+    armController.abortProgram();
+  }//GEN-LAST:event_stopBtnActionPerformed
+
   private void clearBtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearBtnActionPerformed
     this.outputTextArea.setText("");
   }//GEN-LAST:event_clearBtnActionPerformed
@@ -411,9 +391,11 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   private javax.swing.JLabel programLabel;
   private javax.swing.JScrollPane programPanel;
   private javax.swing.JLabel programPathLabel;
+  private javax.swing.JButton recordPoseBtn;
   private javax.swing.JButton runBtn;
   private javax.swing.JButton saveAsBtn;
   private javax.swing.JButton saveBtn;
+  private javax.swing.JButton stopBtn;
   private javax.swing.JButton verifyBtn;
   // End of variables declaration//GEN-END:variables
 
@@ -428,9 +410,9 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
     fc.setDialogTitle(SixDOFArmResources.getString("PIERINHO_FILE_SELECTION"));
     fc.setFileFilter(filter);
     boolean proceed;
-    String filename = programLabel.getText();
+    String filename = programPathLabel.getText();
     
-    if (filename.length() > 0) {
+    if (filename != null && !filename.isBlank()) {
       dir = new File(FileUtils.expandFileName(filename));
       if (dir.exists()) {
         fc.setCurrentDirectory(dir);
@@ -489,6 +471,13 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   private void saveProgram() {
     String filename = programPathLabel.getText();
+    if (filename == null || filename.isBlank()) {
+      filename = selectFileToSave();
+      if (filename == null || filename.isBlank()) {
+        return;
+      }
+      programPathLabel.setText(filename);
+    }
     if (filename.length() > 0) {
       FileWriter fr;
       try {
@@ -591,27 +580,39 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
 
   @Override
   public void undoableEditHappened(UndoableEditEvent e) {
-    throw new UnsupportedOperationException("Not supported yet.");
+    undoManager.addEdit(e.getEdit());
   }
 
   public void armConnected(boolean connected) {
-    if (connected) {
-      runBtn.setEnabled(true);
-    } else {
-      runBtn.setEnabled(false);
-    }
+    runBtn.setEnabled(connected);
+    stopBtn.setEnabled(connected);
   }
 
   public String getProgramPathname() {
     return programPathLabel.getText();
   }
 
+  /**
+   * Appends a single {@code .piho} command on a new line in the editor.
+   */
+  public void appendCommand(String cmd) {
+    if (cmd == null || cmd.isBlank()) {
+      return;
+    }
+    String existing = program.getText();
+    if (!existing.isEmpty() && !existing.endsWith("\n")) {
+      program.append("\n");
+    }
+    program.append(cmd + "\n");
+  }
+
   @Override
   public boolean postProcessKeyEvent(KeyEvent e) {
+    if (e.getID() != KeyEvent.KEY_PRESSED || !e.isControlDown()) {
+      return false;
+    }
     switch (e.getKeyCode()) {
       case KeyEvent.VK_O:
-        Component comp = gui.getFocusOwner();
-        System.out.println(comp);
         showLoadProgramDlg();
         return true;    //halt further processing
       case KeyEvent.VK_S:
@@ -627,38 +628,44 @@ public class SixDOFArmProgramTab extends javax.swing.JPanel
   }
 
    /**
-     * Log a message, with one object parameter.
-     * <p>
-     * If the logger is currently enabled for the given message
-     * level then a corresponding LogRecord is created and forwarded
-     * to all the registered output Handler objects.
+     * Appends a localized message to the program output area.
      *
      * @param   level   One of the message level identifiers, e.g., SEVERE
-     * @param   message     The string message (or a key in the message catalog)
+     * @param   message The string message (or a key in the message catalog)
      */
    public void notifyProgramMessage(Level level, String message) {
-    outputTextArea.append(SixDOFArmResources.getString(message));
+    String text = SixDOFArmResources.getString(message);
+    if (level == Level.SEVERE) {
+      outputTextArea.append("[ERROR] " + text);
+    } else {
+      outputTextArea.append(text);
+    }
+    if (!text.endsWith("\n")) {
+      outputTextArea.append("\n");
+    }
   }
 
    /**
-     * Log a message, with one object parameter.
-     * <p>
-     * If the logger is currently enabled for the given message
-     * level then a corresponding LogRecord is created and forwarded
-     * to all the registered output Handler objects.
+     * Appends a formatted localized message to the program output area.
      *
-     * @param   level   One of the message level identifiers, e.g., SEVERE
-     * @param   message     The string message (or a key in the message catalog)
-     * @param arguments object(s) to format
+     * @param   level     One of the message level identifiers, e.g., SEVERE
+     * @param   message   The string message (or a key in the message catalog)
+     * @param   arguments object(s) to format
      */
   public void notifyProgramMessage(Level level, String message, Object ... arguments) {
-    message = MessageFormat.format(SixDOFArmResources.getString(message), arguments);
+    String formatted = MessageFormat.format(SixDOFArmResources.getString(message), arguments);
     if (level == Level.SEVERE) {
-      outputTextArea.append("<html color=\"red\">"+message+"</html>");
-    } else if (level == Level.SEVERE) {
-      outputTextArea.append("<html color=\"red\">"+message+"</html>");
+      outputTextArea.append("[ERROR] " + formatted);
     } else {
-      outputTextArea.append(message);
+      outputTextArea.append(formatted);
     }
+    if (!formatted.endsWith("\n")) {
+      outputTextArea.append("\n");
+    }
+  }
+
+  public void setProgramText(String code) {
+    program.setText(code != null ? code : "");
+    program.setCaretPosition(0);
   }
 }

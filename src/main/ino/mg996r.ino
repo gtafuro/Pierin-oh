@@ -6,9 +6,13 @@
 */
 
 #include "ROT3U.h"
+#include <stdlib.h>
+#include <string.h>
 
 #undef DEBUG
 #undef DEBUG_ADVANCED
+
+#define SERIAL_BAUD_RATE 115200
 
 #define CMD_TEST_RESPONSE "TR"
 #define CMD_SHOULDER_MOVE_HORIZONTALLY "SH"
@@ -19,414 +23,430 @@
 #define CMD_CLAMP_OPEN "CO"
 #define CMD_CLAMP_CLOSE "CC"
 #define CMD_CLAMP_SET "CS"
+#define CMD_MOVE_ALL "MOVE"
+#define CMD_SPEED "SPEED"
+#define CMD_STOP "STOP"
+#define CMD_RELAX "RELAX"
+#define CMD_CALIBRATE "CAL"
+#define CMD_SAVE "SAVE"
 #define CMD_MOVE_TO_DEFAULT_POSITION "DP"
 #define CMD_MOVE_YAKULT "MY"
 #define CMD_MOVE_QUEEN "MQ"
 
 #define ACKNOWLEDGE "ACK"
 
-#define ERROR_NO_COMMAND_FOUND "No command found."
-#define ERROR_INVALID_DEGREES "Invalid degrees."
-#define ERROR_SPACE_OR_OPEN_BRAKET_MISSING "Space or open braket missing."
-#define ERROR_NO_ID_FOUND "No id found."
-#define ERROR_NO_CLOSING_BRAKET "No closing braket."
-
-#define ACTION_VALID_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-#define SPACES " \t"
-#define DIGITS "0123456789"
 #define ID_OPEN '['
 #define ID_CLOSE ']'
-
-#define CHAR_SPACE 0x20
-#define CHAR_LF 0x0a
+#define CHAR_SPACE ' '
+#define CHAR_LF '\n'
+#define CHAR_CR '\r'
 #define CHAR_MINUS '-'
+#define CHAR_COMMA ','
 
-#define END_COMMAND CHAR_LF
+#define LINE_BUF_SIZE 80
+#define CMD_BUF_SIZE 8
+#define ID_BUF_SIZE 24
 
-char inChar;
-String buffer = "", command, val, id;
-bool done = false;
-ROT3U* pArm;
-float deg;
+static char lineBuf[LINE_BUF_SIZE];
+static size_t lineLen = 0;
+static bool lineOverflow = false;
+
+static char command[CMD_BUF_SIZE];
+static char id[ID_BUF_SIZE];
+static float deg = 0.0f;
+static float moveTargets[NUM_OF_SERVOS];
+static bool isMoveAllCmd = false;
+static long calParams[3];
+static bool isCalCmd = false;
+
+static char pendingAckId[ID_BUF_SIZE];
+static bool hasPendingAck = false;
+
+static ROT3U arm;
+
+bool parseCommand(const char* data);
+bool dispatchCommand(bool* immediateAck);
+void emitAck(const char* ackId);
+void waitForMotion();
+void moveToDefaultPosition();
+void moveYakult();
+void moveQueen();
+
+static bool isSpaceChar(char c) {
+  return c == ' ' || c == '\t';
+}
+
+static bool isUpperAlpha(char c) {
+  return c >= 'A' && c <= 'Z';
+}
+
+static bool isDigitChar(char c) {
+  return c >= '0' && c <= '9';
+}
+
+void emitAck(const char* ackId) {
+  Serial.print(F(ACKNOWLEDGE));
+  Serial.print(CHAR_SPACE);
+  Serial.print(ID_OPEN);
+  Serial.print(ackId);
+  Serial.println(ID_CLOSE);
+}
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(SERIAL_BAUD_RATE);
   while (!Serial) {
     ; // wait for serial port to connect. Needed for native USB port only
   }
   Serial.setTimeout(10);
-  Serial.println("Starting the arm. Please stand away to a safe position while the arm moves to its default position.");
+  Serial.println(F("Starting the arm. Please stand away to a safe position."));
 
-  pArm = new ROT3U();
-  command = "";
-  val = "";
+  pendingAckId[0] = '\0';
+  hasPendingAck = false;
+  arm.begin();
 }
 
 void loop() {
+  // Advance non-blocking multi-servo interpolation
+  if (arm.update()) {
+    if (hasPendingAck) {
+      hasPendingAck = false;
+      emitAck(pendingAckId);
+    }
+  }
+
+  // Always poll serial even while servos are moving (enables instant STOP/RELAX)
   while (Serial.available() > 0) {
-    int inChar = Serial.read();
-/*
- * SH - Shoulder Horizontal > 0 LHS, < 0 RHS
- * SV - Shoulder Vertical > 0 backward, < 0 forward
- * EV - Elbow Vertical < 0 backward, > 0 forward
- * WR - Wrist Rotate < 0 counterclockwise, > 0 clockwise
- * WV - Wrist Vertical < 0 backword, > 0 forward
- * CO - Clamp Open
- * CC - Clam Closed
- * CS - Clamp Set < 0, > 0
- * DP - Default Position
- * MY - Move Yakult
- */
-    if (inChar == END_COMMAND) {
-      if (parseCommand(buffer)) {
-        if (command.compareTo(CMD_SHOULDER_MOVE_HORIZONTALLY) == 0) {
-          Serial.println(CMD_SHOULDER_MOVE_HORIZONTALLY);
-          pArm->moveShoulderHorizontally(deg);
-        } else if (command.compareTo(CMD_SHOULDER_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_SHOULDER_MOVE_VERTICALLY);
-          pArm->moveShoulderVertically(deg);
-        } else if (command.compareTo(CMD_ELBOW_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_ELBOW_MOVE_VERTICALLY);
-          pArm->moveElbowVertically(deg);
-        } else if (command.compareTo(CMD_WRIST_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_WRIST_MOVE_VERTICALLY);
-          pArm->moveWristVertically(deg);
-        } else if (command.compareTo(CMD_WRIST_ROTATE) == 0) {
-          Serial.println(CMD_WRIST_ROTATE);
-          pArm->rotateWrist(deg);
-        } else if (command.compareTo(CMD_CLAMP_OPEN) == 0) {
-          Serial.println(CMD_CLAMP_OPEN);
-          pArm->openClamp();
-        } else if (command.compareTo(CMD_CLAMP_CLOSE) == 0) {
-          Serial.println(CMD_CLAMP_CLOSE);
-          pArm->closeClamp();
-        } else if (command.compareTo(CMD_CLAMP_SET) == 0) {
-          Serial.println(CMD_CLAMP_SET);
-          pArm->setClamp(deg);
-        } else if (command.compareTo(CMD_MOVE_YAKULT) == 0) {
-          Serial.println(CMD_MOVE_YAKULT);
-          moveYakult();
-        } else if (command.compareTo(CMD_MOVE_QUEEN) == 0) {
-          Serial.println(CMD_MOVE_QUEEN);
-          moveQueen();
-        } else if (command.compareTo(CMD_MOVE_TO_DEFAULT_POSITION) == 0) {
-          Serial.println(CMD_MOVE_TO_DEFAULT_POSITION);
-          moveToDefaultPosition();
-        } else {
-          Serial.print("unknown command: ");
-          Serial.println(command);
-        }
-#ifdef DEBUG_ADVANCED
-        Serial.print("Loop Command: ");
-        Serial.println(command);
-
-        Serial.print("Loop Degrees: ");
-        Serial.println(deg);
-        
-        Serial.print("Loop id: ");
-        Serial.println(id);
-#endif  //  DEBUG_ADVANCED
-        Serial.print(ACKNOWLEDGE);
-        Serial.print((char)CHAR_SPACE);
-        Serial.print(ID_OPEN);
-        Serial.print(id);
-        Serial.println(ID_CLOSE);
-      }
-      buffer = "";
-    } else {
-      buffer += (char)inChar;
-    }
-  }
-}
-
-/**
- * Parse a command that should be in the following RegEx form:
- * 
- * ^[ \t]*[A-Z]+-?\d*\s\[\d+]$
- * 
- * which should look like
- * 
- * <command><space>[<command id>]
- * 
- * and where <command> is:
- * 
- * <action><[-]value>
- * 
- * where action is one of the following:
- * 
- * SH - Shoulder Horizontal
- * SV - Shoulder Vertical 
- * EV - Elbow Vertical
- * WR - Wrist Rotate
- * WV - Wrist Vertical
- * CO - Clamp Open
- * CC - Clam Close
- * CS - Clamp Set
- * DP - Set the arm to the default Position
- * MY - Move a Yakult jar
- * 
- * and the value may or may not have a leading minus sign.
- * 
- * Valid data:
- *     SV-20 [123456]
- * WR50 [12345]
- * 
- *   WR [1234567]
- * WV [12345678]
- * 
- * In the command global variable will put the arm command itself (e.g. SV-20, WR50, etc.)
- * In the id global variable will put the command id 
- * 
- * Ideally, the id represents the computer's milloseconds with appended an incremental number.  
- */
-bool parseCommand(String data) {
-  String degrees = "";
-  bool valid = true;
-  bool minus = false;
-  unsigned int start, end, len = data.length();
-  command = "";
-  id = "";
-
-#ifdef DEBUG_ADVANCED
-  Serial.print("parseCommand(");
-  Serial.print(data);
-  Serial.println(")");
-#endif  //  DEBUG_ADVANCED
-  
-  //  Skip initial spaces
-  for (start = 0; start < len; start++) {
-    if (strchr(SPACES, data.charAt(start)) == nullptr) {
-      break; 
-    }
-  }
-
-  //  Get the action, usually a couple of uppercase letters
-  for(; start < len; start++) {
-    inChar = data.charAt(start);
-    if (strchr(ACTION_VALID_CHARS, inChar) == nullptr) {
+    int raw = Serial.read();
+    if (raw < 0) {
       break;
     }
-    command.concat((char)data.charAt(start));
-  }
+    char inChar = (char)raw;
 
-  if (command.length() > 0) {
-    //  Check whether there is a minus '-' char
-    if (inChar == CHAR_MINUS) {
-      minus = true;
-      start++;
-    }
-    
-    //  Get the degrees, if any
-    for(; start < len; start++) {
-      inChar = data.charAt(start);
-      if (strchr(DIGITS, inChar) == nullptr) {
-        break;
-      }
-      degrees += (char)data.charAt(start);
+    if (inChar == CHAR_CR) {
+      continue;
     }
 
-    if (!minus || degrees.length() > 0) {
-      String dgs = "";
-      if (minus) {
-        dgs = "-";
-      }
-      dgs += degrees;
-#ifdef DEBUG_ADVANCED
-      Serial.print("parseCommand degrees: ");
-      Serial.println(dgs);
-#endif  //  DEBUG_ADVANCED
-      deg = dgs.toInt();
-
-      //  Get the id. Before the id there must be a space and an open square braket.
-      if (start+2 < len && strchr(SPACES, data.charAt(start)) != nullptr && data.charAt(start+1) == ID_OPEN) {
-        //  Get all digits
-        for(start += 2 ; start < len; start++) {
-          inChar = data.charAt(start);
-          if (strchr(DIGITS, inChar) != nullptr) {
-            id += (char)inChar;
+    if (inChar == CHAR_LF) {
+      if (lineOverflow) {
+        Serial.println(F("ERR line too long."));
+      } else if (lineLen > 0) {
+        lineBuf[lineLen] = '\0';
+        bool immediateAck = false;
+        if (parseCommand(lineBuf) && dispatchCommand(&immediateAck)) {
+          if (immediateAck || !arm.isMoving()) {
+            hasPendingAck = false;
+            emitAck(id);
           } else {
-#ifdef DEBUG_ADVANCED      
-            Serial.print("parseCommand id: ");
-            Serial.println(id);
-#endif  //  DEBUG_ADVANCED
-            break;
+            strncpy(pendingAckId, id, ID_BUF_SIZE - 1);
+            pendingAckId[ID_BUF_SIZE - 1] = '\0';
+            hasPendingAck = true;
           }
         }
-        if (id.length() > 0) {
-          if (data.charAt(start) != ID_CLOSE) {
-            Serial.println(ERROR_NO_CLOSING_BRAKET);
-            valid = false;
-          }
-        } else {
-            Serial.println(ERROR_NO_ID_FOUND);
-            valid = false;
-        }
-      } else {
-        Serial.println(ERROR_SPACE_OR_OPEN_BRAKET_MISSING);
-        valid = false;
       }
+      lineLen = 0;
+      lineOverflow = false;
+    } else if (lineLen + 1 < LINE_BUF_SIZE) {
+      lineBuf[lineLen++] = inChar;
     } else {
-      Serial.println(ERROR_INVALID_DEGREES);
-      valid = false;
+      lineOverflow = true;
     }
-  } else {
-    Serial.println(ERROR_NO_COMMAND_FOUND);
-    valid = false;
   }
-
-  return valid;
 }
 
-void oldLoop() {
-  while (Serial.available() > 0) {
-    int inChar = Serial.read();
 /*
- * SH - Shoulder Horizontal > 0 LHS, < 0 RHS
- * SV - Shoulder Vertical > 0 backward, < 0 forward
- * EV - Elbow Vertical < 0 backward, > 0 forward
- * WR - Wrist Rotate < 0 counterclockwise, > 0 clockwise
- * WV - Wrist Vertical < 0 backword, > 0 forward
- * CO - Clamp Open
- * CC - Clam Closed
- * CS - Clamp Set < 0, > 0
- * DP - Default Position
- * MY - Move Yakult
+ * SH <deg>              - Shoulder Horizontal [-90..90]
+ * SV <deg>              - Shoulder Vertical [-90..90]
+ * EV <deg>              - Elbow Vertical [-90..90]
+ * WR <deg>              - Wrist Rotate [-90..90]
+ * WV <deg>              - Wrist Vertical [-90..90]
+ * CO / CC               - Clamp Open / Close
+ * CS <deg>              - Clamp Set [20..90]
+ * MOVE a,b,c,d,e,f      - Synchronized 6-axis move (SH,SV,EV,WR,WV,CS)
+ * SPEED <1..100>        - Adjust interpolation speed
+ * STOP                  - Immediate emergency halt
+ * RELAX                 - Halt, save pose to EEPROM, and cut PWM torque on all servos
+ * CAL <ch>,<min>,<max>  - Calibrate PCA9685 PWM range for channel 0..5 and save to EEPROM
+ * SAVE                  - Save current pose & calibration to EEPROM
+ * DP                    - Smooth move to default parked position
+ * TR                    - Test response (ping)
+ * MY / MQ               - Built-in demo routines
  */
-    if (inChar == END_COMMAND) {
-      Serial.println("end command received");
-      if (command.length() == 2) {
-//        Serial.print("command: received: ");
-//        Serial.println(command);
-        float deg;
-        if (val.length() > 0) {
-          deg = val.toInt();
-        } else {
-          deg = 0.0f;
-        }
-//        Serial.print("degrees: received: ");
-        Serial.println(deg);
-        if (command.compareTo(CMD_SHOULDER_MOVE_HORIZONTALLY) == 0) {
-          Serial.println(CMD_SHOULDER_MOVE_HORIZONTALLY);
-          pArm->moveShoulderHorizontally(deg);
-        } else if (command.compareTo(CMD_SHOULDER_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_SHOULDER_MOVE_VERTICALLY);
-          pArm->moveShoulderVertically(deg);
-        } else if (command.compareTo(CMD_ELBOW_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_ELBOW_MOVE_VERTICALLY);
-          pArm->moveElbowVertically(deg);
-        } else if (command.compareTo(CMD_WRIST_MOVE_VERTICALLY) == 0) {
-          Serial.println(CMD_WRIST_MOVE_VERTICALLY);
-          pArm->moveWristVertically(deg);
-        } else if (command.compareTo(CMD_WRIST_ROTATE) == 0) {
-          Serial.println(CMD_WRIST_ROTATE);
-          pArm->rotateWrist(deg);
-        } else if (command.compareTo(CMD_CLAMP_OPEN) == 0) {
-          Serial.println(CMD_CLAMP_OPEN);
-          pArm->openClamp();
-        } else if (command.compareTo(CMD_CLAMP_CLOSE) == 0) {
-          Serial.println(CMD_CLAMP_CLOSE);
-          pArm->closeClamp();
-        } else if (command.compareTo(CMD_CLAMP_SET) == 0) {
-          Serial.println(CMD_CLAMP_SET);
-          pArm->setClamp(deg);
-        } else if (command.compareTo(CMD_MOVE_YAKULT) == 0) {
-          Serial.println(CMD_MOVE_YAKULT);
-          moveYakult();
-        } else if (command.compareTo(CMD_MOVE_QUEEN) == 0) {
-          Serial.println(CMD_MOVE_QUEEN);
-          moveQueen();
-        } else if (command.compareTo(CMD_MOVE_TO_DEFAULT_POSITION) == 0) {
-          Serial.println(CMD_MOVE_TO_DEFAULT_POSITION);
-          moveToDefaultPosition();
-        } else {
-          Serial.print("unknown command: ");
-          Serial.println(command);
-        }
-      }
-      val = "";
-    } else if (command.length() < 2) {
-      Serial.print("received char: ");
-      Serial.println(inChar);
-      
-      command += (char)inChar;
-      Serial.print("current command: ");
-      Serial.println(command);
-    } else if (isDigit(inChar) || inChar == CHAR_MINUS) {
-      val += (char)inChar;
+bool dispatchCommand(bool* immediateAck) {
+  *immediateAck = false;
+
+  if (strcmp(command, CMD_STOP) == 0) {
+    arm.stop();
+    hasPendingAck = false;
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_RELAX) == 0) {
+    arm.relax();
+    hasPendingAck = false;
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_SAVE) == 0) {
+    arm.saveState();
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_CALIBRATE) == 0 && isCalCmd) {
+    if (!arm.setChannelCalibration((int)calParams[0], (uint16_t)calParams[1], (uint16_t)calParams[2])) {
+      Serial.println(F("ERR invalid CAL parameters."));
+      return false;
     }
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_SPEED) == 0) {
+    arm.setSpeed((int)deg);
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_TEST_RESPONSE) == 0) {
+    *immediateAck = true;
+    return true;
+  }
+
+  if (strcmp(command, CMD_MOVE_ALL) == 0 && isMoveAllCmd) {
+    arm.moveAll(
+      moveTargets[0],
+      moveTargets[1],
+      moveTargets[2],
+      moveTargets[3],
+      moveTargets[4],
+      moveTargets[5]
+    );
+    return true;
+  }
+
+  if (strcmp(command, CMD_SHOULDER_MOVE_HORIZONTALLY) == 0) {
+    arm.moveShoulderHorizontally(deg);
+  } else if (strcmp(command, CMD_SHOULDER_MOVE_VERTICALLY) == 0) {
+    arm.moveShoulderVertically(deg);
+  } else if (strcmp(command, CMD_ELBOW_MOVE_VERTICALLY) == 0) {
+    arm.moveElbowVertically(deg);
+  } else if (strcmp(command, CMD_WRIST_MOVE_VERTICALLY) == 0) {
+    arm.moveWristVertically(deg);
+  } else if (strcmp(command, CMD_WRIST_ROTATE) == 0) {
+    arm.rotateWrist(deg);
+  } else if (strcmp(command, CMD_CLAMP_OPEN) == 0) {
+    arm.openClamp();
+  } else if (strcmp(command, CMD_CLAMP_CLOSE) == 0) {
+    arm.closeClamp();
+  } else if (strcmp(command, CMD_CLAMP_SET) == 0) {
+    arm.setClamp(deg);
+  } else if (strcmp(command, CMD_MOVE_TO_DEFAULT_POSITION) == 0) {
+    moveToDefaultPosition();
+  } else if (strcmp(command, CMD_MOVE_YAKULT) == 0) {
+    moveYakult();
+    *immediateAck = true;
+  } else if (strcmp(command, CMD_MOVE_QUEEN) == 0) {
+    moveQueen();
+    *immediateAck = true;
+  } else {
+    Serial.print(F("ERR unknown command: "));
+    Serial.println(command);
+    return false;
+  }
+  return true;
+}
+
+static bool parseSignedInt(const char* data, size_t* idx, long* outVal) {
+  size_t i = *idx;
+  bool negative = false;
+  bool hasDigits = false;
+  long acc = 0;
+
+  while (data[i] != '\0' && isSpaceChar(data[i])) {
+    i++;
+  }
+  if (data[i] == CHAR_MINUS) {
+    negative = true;
+    i++;
+  }
+  while (data[i] != '\0' && isDigitChar(data[i])) {
+    hasDigits = true;
+    acc = acc * 10 + (data[i] - '0');
+    if (acc > 10000) {
+      return false;
+    }
+    i++;
+  }
+  if (!hasDigits) {
+    return false;
+  }
+  *outVal = negative ? -acc : acc;
+  *idx = i;
+  return true;
+}
+
+static bool parseCommaSeparatedInts(const char* data, size_t* idx, int count, long* outArr) {
+  for (int k = 0; k < count; k++) {
+    if (!parseSignedInt(data, idx, &outArr[k])) {
+      return false;
+    }
+    if (k < count - 1) {
+      while (data[*idx] != '\0' && isSpaceChar(data[*idx])) {
+        (*idx)++;
+      }
+      if (data[*idx] != CHAR_COMMA) {
+        return false;
+      }
+      (*idx)++;
+    }
+  }
+  return true;
+}
+
+bool parseCommand(const char* data) {
+  size_t i = 0;
+  size_t cmdLen = 0;
+  size_t idLen = 0;
+
+  command[0] = '\0';
+  id[0] = '\0';
+  deg = 0.0f;
+  isMoveAllCmd = false;
+  isCalCmd = false;
+
+  while (data[i] != '\0' && isSpaceChar(data[i])) {
+    i++;
+  }
+
+  while (data[i] != '\0' && isUpperAlpha(data[i])) {
+    if (cmdLen + 1 >= CMD_BUF_SIZE) {
+      Serial.println(F("ERR command too long."));
+      return false;
+    }
+    command[cmdLen++] = data[i++];
+  }
+  command[cmdLen] = '\0';
+
+  if (cmdLen == 0) {
+    Serial.println(F("ERR no command found."));
+    return false;
+  }
+
+  if (strcmp(command, CMD_MOVE_ALL) == 0) {
+    long vals[NUM_OF_SERVOS];
+    if (!isSpaceChar(data[i]) || !parseCommaSeparatedInts(data, &i, NUM_OF_SERVOS, vals)) {
+      Serial.println(F("ERR MOVE requires 6 comma-separated angles."));
+      return false;
+    }
+    for (int k = 0; k < NUM_OF_SERVOS; k++) {
+      moveTargets[k] = (float)vals[k];
+    }
+    isMoveAllCmd = true;
+  } else if (strcmp(command, CMD_CALIBRATE) == 0) {
+    if (!isSpaceChar(data[i]) || !parseCommaSeparatedInts(data, &i, 3, calParams)) {
+      Serial.println(F("ERR CAL requires ch,minPwm,maxPwm."));
+      return false;
+    }
+    isCalCmd = true;
+  } else {
+    size_t saved = i;
+    if (data[i] == CHAR_MINUS || isDigitChar(data[i])) {
+      long parsedDeg = 0;
+      if (!parseSignedInt(data, &i, &parsedDeg)) {
+        Serial.println(F("ERR invalid degrees."));
+        return false;
+      }
+      deg = (float)parsedDeg;
+    } else if (isSpaceChar(data[i]) && data[i + 1] != ID_OPEN) {
+      long parsedDeg = 0;
+      if (parseSignedInt(data, &i, &parsedDeg)) {
+        deg = (float)parsedDeg;
+      } else {
+        i = saved;
+      }
+    }
+  }
+
+  if (!isSpaceChar(data[i]) || data[i + 1] != ID_OPEN) {
+    Serial.println(F("ERR space or open bracket missing."));
+    return false;
+  }
+  i += 2;
+
+  while (data[i] != '\0' && isDigitChar(data[i])) {
+    if (idLen + 1 >= ID_BUF_SIZE) {
+      Serial.println(F("ERR id too long."));
+      return false;
+    }
+    id[idLen++] = data[i++];
+  }
+  id[idLen] = '\0';
+
+  if (idLen == 0) {
+    Serial.println(F("ERR no id found."));
+    return false;
+  }
+
+  if (data[i] != ID_CLOSE) {
+    Serial.println(F("ERR no closing bracket."));
+    return false;
+  }
+  i++;
+
+  while (data[i] != '\0' && isSpaceChar(data[i])) {
+    i++;
+  }
+  if (data[i] != '\0') {
+    Serial.println(F("ERR trailing characters."));
+    return false;
+  }
+
+  return true;
+}
+
+void waitForMotion() {
+  while (arm.isMoving()) {
+    arm.update();
+    delay(1);
   }
 }
 
 void moveToDefaultPosition() {
-  pArm->moveShoulderHorizontally(0.0f);
-  delay(500);
-  pArm->moveShoulderVertically(0.0f);
-  delay(500);
-  pArm->moveElbowVertically(0.0f);
-  delay(500);
-  pArm->rotateWrist(-90.0f);
-  delay(500);
-  pArm->moveWristVertically(0.0f);
-  delay(500);
-  pArm->setClamp(0.0f);
-  delay(500);
-  pArm->moveWristVertically(-90.0f);
-  delay(500);
-  pArm->moveElbowVertically(-90.0f);
-  delay(500);
-  pArm->moveShoulderVertically(-90.0f);
-  delay(500);
-  pArm->moveElbowVertically(85.0f);
+  arm.moveAll(0.0f, -60.0f, 60.0f, 0.0f, -60.0f, CLAMP_OPEN);
 }
 
 void moveYakult() {
-//  moveToDefaultPosition();
-  pArm->openClamp();
-  pArm->rotateWrist(-90.0f);
-  pArm->moveShoulderVertically(0.0f);
-  delay(500);
-  pArm->moveShoulderHorizontally(0.0f);
-  delay(500);
-  pArm->moveShoulderVertically(-90.0f);  
-  delay(500);
-  pArm->moveElbowVertically(0.0f);
-  delay(500);
-  pArm->moveWristVertically(45.0f);
-  delay(500);
-  pArm->setClamp(70.0f);
-  delay(500);
-  pArm->moveWristVertically(0.0f);
-  delay(500);
-  pArm->moveShoulderHorizontally(-45.0f);
-  delay(500);
-  pArm->moveWristVertically(45.0f);
-  delay(500);
-  pArm->openClamp();
-  pArm->moveShoulderVertically(0.0f);
+  arm.moveAll(0.0f, 0.0f, 0.0f, -90.0f, 0.0f, CLAMP_OPEN);
+  waitForMotion();
+  arm.moveAll(0.0f, -90.0f, 0.0f, -90.0f, 45.0f, CLAMP_OPEN);
+  waitForMotion();
+  arm.setClamp(70.0f);
+  waitForMotion();
+  arm.moveAll(-45.0f, -90.0f, 0.0f, -90.0f, 0.0f, 70.0f);
+  waitForMotion();
+  arm.moveWristVertically(45.0f);
+  waitForMotion();
+  arm.openClamp();
+  waitForMotion();
+  arm.moveShoulderVertically(0.0f);
+  waitForMotion();
 }
 
 void moveQueen() {
-//  moveToDefaultPosition();
-  pArm->openClamp();
-  pArm->rotateWrist(-90.0f);
-  pArm->moveShoulderVertically(0.0f);
-  delay(500);
-  pArm->moveShoulderHorizontally(0.0f);
-  delay(500);
-  pArm->moveShoulderVertically(-90.0f);  
-  delay(500);
-  pArm->moveElbowVertically(0.0f);
-  delay(500);
-  pArm->moveWristVertically(32.0f);
-  delay(500);
-  pArm->setClamp(90.0f);
-  delay(500);
-  pArm->moveWristVertically(0.0f);
-  delay(500);
-  pArm->moveShoulderHorizontally(-45.0f);
-  delay(500);
-  pArm->moveWristVertically(45.0f);
-  delay(500);
-  pArm->openClamp();
-  pArm->moveShoulderVertically(0.0f);
+  arm.moveAll(0.0f, 0.0f, 0.0f, -90.0f, 0.0f, CLAMP_OPEN);
+  waitForMotion();
+  arm.moveAll(0.0f, -90.0f, 0.0f, -90.0f, 32.0f, CLAMP_OPEN);
+  waitForMotion();
+  arm.setClamp(90.0f);
+  waitForMotion();
+  arm.moveAll(-45.0f, -90.0f, 0.0f, -90.0f, 0.0f, 90.0f);
+  waitForMotion();
+  arm.moveWristVertically(45.0f);
+  waitForMotion();
+  arm.openClamp();
+  waitForMotion();
+  arm.moveShoulderVertically(0.0f);
+  waitForMotion();
 }

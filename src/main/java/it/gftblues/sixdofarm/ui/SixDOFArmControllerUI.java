@@ -253,6 +253,12 @@ public interface SixDOFArmControllerUI {
   public void setClassifierFilename(String classifierFilename);
 
   /**
+   * Synchronizes the video input source controls in the Face Recognition tab.
+   */
+  public default void setVideoSource(String mode, int cameraIndex, String streamUrl, String bridgeUrl) {
+  }
+
+  /**
    * Provides the users preference on the use of game controllers.
    * 
    * @return {@code true} if game controllers have to be used, {@code false}
@@ -267,6 +273,32 @@ public interface SixDOFArmControllerUI {
    *        {@code true} of game controllers have to be used, {@code false}
    *        otherwise.
    */
+  public default void setGameControllerEnabled(boolean enable) {
+    setGameCOntrollerEnabled(enable);
+  }
+
+  /**
+   * Refreshes the list of available game controllers in the UI.
+   */
+  public default void refreshGameControllers() {
+  }
+
+  /**
+   * Synchronizes the Simulation Mode checkbox state in the Serial tab.
+   */
+  public default void setSimulationMode(boolean enabled) {
+  }
+
+  /**
+   * Restores persisted window size and active tab index.
+   */
+  public default void applyWindowPreferences(int width, int height, int selectedTab) {
+  }
+
+  /**
+   * @deprecated Use {@link #setGameControllerEnabled(boolean)} instead.
+   */
+  @Deprecated
   public void setGameCOntrollerEnabled(boolean enable);
   
   /**
@@ -288,6 +320,14 @@ public interface SixDOFArmControllerUI {
   public void setWristVerticalPosition(int deg);
   public void setWristRotationalPosition(int deg);
   public void setShoulderHorizontalPosition(int deg);
+  public default void setClampAperturePosition(int deg) {
+    setClampAperturelPosition(deg);
+  }
+
+  /**
+   * @deprecated Use {@link #setClampAperturePosition(int)} instead.
+   */
+  @Deprecated
   public void setClampAperturelPosition(int deg);
 
   public void setClampLength(double len);

@@ -19,7 +19,11 @@ package it.gftblues.sixdofarm;
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import it.gftblues.sixdofarm.ai.GeminiCliAssistant;
 import it.gftblues.sixdofarm.controllers.PointerDevice;
+import it.gftblues.sixdofarm.sensors.SensorRegistry;
+import it.gftblues.sixdofarm.vision.WorkspaceCalibrator;
+import java.awt.image.BufferedImage;
 import java.util.Set;
 import it.gftblues.sixdofarm.ui.SixDOFArmControllerUI;
 
@@ -136,7 +140,109 @@ public interface SixDOFArmControllerInterface {
    * @return {@code true} if game controllers are enabled, {@code false} 
    * otherwise.
    */
-  public boolean areGameControlelrsEnabled();
+  public boolean areGameControllersEnabled();
+
+  /**
+   * Starts the local browser gamepad bridge so Chrome (e.g. on Chromebook) can
+   * stream HTML5 Gamepad API inputs to Pierin-oh!.
+   */
+  public default boolean startBrowserGamepadBridge() {
+    return false;
+  }
+
+  /**
+   * Stops the local browser gamepad bridge if running.
+   */
+  public default void stopBrowserGamepadBridge() {
+  }
+
+  /**
+   * Returns {@code true} if the browser gamepad bridge HTTP server is active.
+   */
+  public default boolean isBrowserGamepadBridgeRunning() {
+    return false;
+  }
+
+  /**
+   * Returns the loopback URL served by the browser gamepad bridge.
+   */
+  public default String getBrowserGamepadBridgeUrl() {
+    return "http://localhost:8766";
+  }
+
+  /**
+   * Configures per-axis inversion for game controller inputs without altering
+   * physical servo calibration.
+   */
+  public default void setGamepadInvertAxis(String axis, boolean inverted) {
+  }
+
+  /**
+   * Returns {@code true} if the specified game controller axis is inverted.
+   */
+  public default boolean isGamepadAxisInverted(String axis) {
+    return false;
+  }
+
+  /**
+   * Persists the user's current window dimensions and active tab index.
+   */
+  public default void updateWindowPreferences(int width, int height, int selectedTab) {
+  }
+
+  /**
+   * Returns a defensive copy of the most recent camera frame, or {@code null}
+   * if no camera frame has been received yet.
+   */
+  public default BufferedImage getLatestCameraFrame() {
+    return null;
+  }
+
+  /**
+   * Returns the active 4-point table-to-pixel calibrator, or {@code null} if uncalibrated.
+   */
+  public default WorkspaceCalibrator getWorkspaceCalibrator() {
+    return null;
+  }
+
+  /**
+   * Sets and persists the 4-point table-to-pixel homography calibrator.
+   */
+  public default void setWorkspaceCalibrator(WorkspaceCalibrator calibrator) {
+  }
+
+  public default String getGeminiCliPath() {
+    return "";
+  }
+
+  public default void setGeminiCliPath(String path) {
+  }
+
+  public default String getGeminiModel() {
+    return "";
+  }
+
+  public default void setGeminiModel(String model) {
+  }
+
+  /**
+   * Generates and deterministically verifies a Pierin-oh! Script 2.0 program
+   * from a natural-language prompt via the local Gemini CLI.
+   */
+  public default GeminiCliAssistant.AssistantResult generateProgramFromPrompt(
+          String instruction,
+          boolean includeCameraSnapshot
+  ) {
+    return new GeminiCliAssistant.AssistantResult(false, "", null, "AI Assistant unavailable.", false);
+  }
+
+  /**
+   * @deprecated Use {@link #areGameControllersEnabled()} instead.
+   */
+  @Deprecated
+  public default boolean areGameControlelrsEnabled() {
+    return areGameControllersEnabled();
+  }
   
   /**
    * Notifies to the {@code SixDOFArmControllerInterface} implementation thar the
@@ -164,6 +270,23 @@ public interface SixDOFArmControllerInterface {
    *        The path for the classifier file.
    */
   public void setClassifierFilePath(String absolutePath);
+
+  /**
+   * Configures the video input source for face recognition / vision tracking.
+   *
+   * @param mode Source mode ({@code LOCAL_CAMERA}, {@code BROWSER_BRIDGE}, or {@code STREAM_URL}).
+   * @param cameraIndex USB camera index (used when {@code mode == LOCAL_CAMERA}).
+   * @param streamUrl Stream URL (used when {@code mode == STREAM_URL}).
+   */
+  public default void setVideoSource(String mode, int cameraIndex, String streamUrl) {
+  }
+
+  /**
+   * Returns the loopback URL served by the browser camera bridge (e.g. {@code http://localhost:8765}).
+   */
+  public default String getVideoBridgeUrl() {
+    return "http://localhost:8765";
+  }
   
   /**
    * Notifies that it is required to put the arm in the rest (off) position.
@@ -325,4 +448,70 @@ public interface SixDOFArmControllerInterface {
   public void saveConfiguration();
 
   public void runProgram(String program);
+
+  /**
+   * Runs static verification and collision dry-run on a {@code .piho} program.
+   */
+  public PierinhoLanguage.VerificationResult verifyProgram(String program);
+
+  /**
+   * Aborts the currently running program and issues an emergency stop.
+   */
+  public void abortProgram();
+
+  /**
+   * Returns {@code true} if a {@code .piho} program is currently executing.
+   */
+  public boolean isProgramRunning();
+
+  /**
+   * Flushes pending commands and immediately halts arm motion.
+   */
+  public void emergencyStop();
+
+  /**
+   * Sets the servo interpolation speed percentage (1..100).
+   */
+  public void setSpeed(int speedPercent);
+
+  /**
+   * Moves all 6 joints simultaneously to {@code pose} after collision checking.
+   */
+  public boolean moveToPose(ArmPose pose);
+
+  /**
+   * Moves the clamp tip to 3D Cartesian coordinates (meters) using analytical
+   * inverse kinematics.
+   */
+  public boolean moveToCartesian(double x, double y, double z, double pitchDeg);
+
+  /**
+   * Returns the current logical pose of the arm.
+   */
+  public ArmPose getCurrentPose();
+
+  /**
+   * Cuts PWM holding torque on all servos after stopping motion.
+   */
+  public void relaxServos();
+
+  /**
+   * Returns {@code true} if simulation mode is enabled (no physical serial required).
+   */
+  public boolean isSimulationMode();
+
+  /**
+   * Enables or disables simulation mode.
+   */
+  public void setSimulationMode(boolean enabled);
+
+  /**
+   * Returns the configured collision detector / arm geometry.
+   */
+  public CollisionDetector getCollisionDetector();
+
+  /**
+   * Returns the live/virtual sensor registry shared with scripts and serial telemetry.
+   */
+  public SensorRegistry getSensorRegistry();
 }

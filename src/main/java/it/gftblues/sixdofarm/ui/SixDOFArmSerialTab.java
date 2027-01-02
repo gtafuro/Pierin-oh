@@ -124,28 +124,22 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     logFileBtn = new javax.swing.JButton();
     logFile = new javax.swing.JTextField();
     logFileLabel = new javax.swing.JLabel();
+    simulationModeCheckBox = new javax.swing.JCheckBox();
 
-    innerPanel.setMaximumSize(new java.awt.Dimension(404, 380));
-    innerPanel.setMinimumSize(new java.awt.Dimension(404, 380));
+    innerPanel.setMinimumSize(new java.awt.Dimension(480, 400));
 
-    portNamePanel.setMaximumSize(new java.awt.Dimension(260, 42));
-    portNamePanel.setMinimumSize(new java.awt.Dimension(260, 42));
-    portNamePanel.setPreferredSize(new java.awt.Dimension(260, 42));
+    portNamePanel.setMaximumSize(new java.awt.Dimension(280, 48));
+    portNamePanel.setMinimumSize(new java.awt.Dimension(280, 48));
+    portNamePanel.setPreferredSize(new java.awt.Dimension(280, 48));
     portNamePanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     comPortNameLabel.setLabelFor(comPortName);
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
     comPortNameLabel.setText(bundle.getString("TAB_SERIAL_PORT_NAME")); // NOI18N
-    comPortNameLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comPortNameLabel.setMinimumSize(new java.awt.Dimension(204, 14));
-    comPortNameLabel.setPreferredSize(new java.awt.Dimension(204, 14));
-    portNamePanel.add(comPortNameLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    portNamePanel.add(comPortNameLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 210, 18));
 
     comPortName.setModel(portNameModel);
-    comPortName.setMaximumSize(new java.awt.Dimension(200, 22));
-    comPortName.setMinimumSize(new java.awt.Dimension(200, 22));
-    comPortName.setPreferredSize(new java.awt.Dimension(200, 22));
-    portNamePanel.add(comPortName, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    portNamePanel.add(comPortName, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, 215, 26));
 
     refreshBtn.setIcon(new javax.swing.ImageIcon(getClass().getResource("/it/gftblues/sixdofarm/refresh.png"))); // NOI18N
     refreshBtn.setMaximumSize(new java.awt.Dimension(40, 40));
@@ -156,98 +150,68 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
         refreshBtnActionPerformed(evt);
       }
     });
-    portNamePanel.add(refreshBtn, new org.netbeans.lib.awtextra.AbsoluteConstraints(220, 0, -1, -1));
+    portNamePanel.add(refreshBtn, new org.netbeans.lib.awtextra.AbsoluteConstraints(225, 6, 40, 40));
 
-    dataRatePanel.setMaximumSize(new java.awt.Dimension(200, 42));
-    dataRatePanel.setMinimumSize(new java.awt.Dimension(200, 42));
-    dataRatePanel.setPreferredSize(new java.awt.Dimension(200, 42));
+    dataRatePanel.setMaximumSize(new java.awt.Dimension(220, 48));
+    dataRatePanel.setMinimumSize(new java.awt.Dimension(220, 48));
+    dataRatePanel.setPreferredSize(new java.awt.Dimension(220, 48));
     dataRatePanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     comDataRateLabel.setLabelFor(comDataRate);
     comDataRateLabel.setText(bundle.getString("TAB_SERIAL_DATA_RATE")); // NOI18N
-    comDataRateLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comDataRateLabel.setMinimumSize(new java.awt.Dimension(204, 14));
     comDataRateLabel.setName(""); // NOI18N
-    comDataRateLabel.setPreferredSize(new java.awt.Dimension(204, 14));
-    dataRatePanel.add(comDataRateLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    dataRatePanel.add(comDataRateLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 210, 18));
 
     comDataRate.setModel(datarateModel);
-    comDataRate.setMaximumSize(new java.awt.Dimension(200, 22));
-    comDataRate.setMinimumSize(new java.awt.Dimension(200, 22));
-    comDataRate.setPreferredSize(new java.awt.Dimension(200, 22));
-    dataRatePanel.add(comDataRate, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    dataRatePanel.add(comDataRate, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, 215, 26));
 
-    dataBitsPanel.setMaximumSize(new java.awt.Dimension(200, 42));
-    dataBitsPanel.setMinimumSize(new java.awt.Dimension(200, 42));
-    dataBitsPanel.setPreferredSize(new java.awt.Dimension(200, 42));
+    dataBitsPanel.setMaximumSize(new java.awt.Dimension(220, 48));
+    dataBitsPanel.setMinimumSize(new java.awt.Dimension(220, 48));
+    dataBitsPanel.setPreferredSize(new java.awt.Dimension(220, 48));
     dataBitsPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     comDataBitLabel.setLabelFor(comDataBit);
     comDataBitLabel.setText(bundle.getString("TAB_SERIAL_DATA_BITS")); // NOI18N
-    comDataBitLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comDataBitLabel.setMinimumSize(new java.awt.Dimension(204, 14));
-    comDataBitLabel.setPreferredSize(new java.awt.Dimension(204, 14));
-    dataBitsPanel.add(comDataBitLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    dataBitsPanel.add(comDataBitLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 210, 18));
 
     comDataBit.setModel(dataBitsModel);
-    comDataBit.setMaximumSize(new java.awt.Dimension(200, 22));
-    comDataBit.setMinimumSize(new java.awt.Dimension(200, 22));
-    comDataBit.setPreferredSize(new java.awt.Dimension(200, 22));
-    dataBitsPanel.add(comDataBit, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    dataBitsPanel.add(comDataBit, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, 215, 26));
 
-    parityPanel.setMaximumSize(new java.awt.Dimension(200, 42));
-    parityPanel.setMinimumSize(new java.awt.Dimension(200, 42));
-    parityPanel.setPreferredSize(new java.awt.Dimension(200, 42));
+    parityPanel.setMaximumSize(new java.awt.Dimension(220, 48));
+    parityPanel.setMinimumSize(new java.awt.Dimension(220, 48));
+    parityPanel.setPreferredSize(new java.awt.Dimension(220, 48));
     parityPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     comParityLabel.setLabelFor(comParity);
     comParityLabel.setText(bundle.getString("TAB_SERIAL_DATA_PARITY")); // NOI18N
-    comParityLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comParityLabel.setMinimumSize(new java.awt.Dimension(204, 14));
-    comParityLabel.setPreferredSize(new java.awt.Dimension(204, 14));
-    parityPanel.add(comParityLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    parityPanel.add(comParityLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 210, 18));
 
     comParity.setModel(parityComboModel);
-    comParity.setMaximumSize(new java.awt.Dimension(200, 22));
-    comParity.setMinimumSize(new java.awt.Dimension(200, 22));
     comParity.setName(""); // NOI18N
-    comParity.setPreferredSize(new java.awt.Dimension(200, 22));
-    parityPanel.add(comParity, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    parityPanel.add(comParity, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, 215, 26));
 
-    stopbitPanel.setMaximumSize(new java.awt.Dimension(200, 42));
-    stopbitPanel.setMinimumSize(new java.awt.Dimension(200, 42));
-    stopbitPanel.setPreferredSize(new java.awt.Dimension(200, 42));
+    stopbitPanel.setMaximumSize(new java.awt.Dimension(220, 48));
+    stopbitPanel.setMinimumSize(new java.awt.Dimension(220, 48));
+    stopbitPanel.setPreferredSize(new java.awt.Dimension(220, 48));
     stopbitPanel.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
 
     comStopBitLabel.setLabelFor(comStopBit);
     comStopBitLabel.setText(bundle.getString("TAB_SERIAL_STOP_BIT")); // NOI18N
-    comStopBitLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comStopBitLabel.setMinimumSize(new java.awt.Dimension(204, 14));
-    comStopBitLabel.setPreferredSize(new java.awt.Dimension(204, 14));
-    stopbitPanel.add(comStopBitLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+    stopbitPanel.add(comStopBitLabel, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 210, 18));
 
     comStopBit.setModel(stopBitModel);
-    comStopBit.setMaximumSize(new java.awt.Dimension(200, 22));
-    comStopBit.setMinimumSize(new java.awt.Dimension(200, 22));
-    comStopBit.setPreferredSize(new java.awt.Dimension(200, 22));
-    stopbitPanel.add(comStopBit, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, -1, -1));
+    stopbitPanel.add(comStopBit, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 20, 215, 26));
 
-    timeoutPanel.setMaximumSize(new java.awt.Dimension(200, 40));
-    timeoutPanel.setMinimumSize(new java.awt.Dimension(200, 40));
-    timeoutPanel.setPreferredSize(new java.awt.Dimension(200, 40));
+    timeoutPanel.setMinimumSize(new java.awt.Dimension(220, 48));
+    timeoutPanel.setPreferredSize(new java.awt.Dimension(220, 48));
 
     comTimeoutLabel.setLabelFor(comTimeout);
     comTimeoutLabel.setText(bundle.getString("TAB_SERIAL_TIMEOUT")); // NOI18N
     comTimeoutLabel.setToolTipText(bundle.getString("TAB_SERIAL_TIME_BETWEEN_COMMANDS_DEFINITION")); // NOI18N
-    comTimeoutLabel.setMaximumSize(new java.awt.Dimension(204, 14));
-    comTimeoutLabel.setMinimumSize(new java.awt.Dimension(204, 14));
-    comTimeoutLabel.setPreferredSize(new java.awt.Dimension(204, 14));
 
     comTimeout.setFormatterFactory(new javax.swing.text.DefaultFormatterFactory(new javax.swing.text.NumberFormatter(new java.text.DecimalFormat("#"))));
     comTimeout.setHorizontalAlignment(javax.swing.JTextField.TRAILING);
-    comTimeout.setMaximumSize(new java.awt.Dimension(75, 20));
-    comTimeout.setMinimumSize(new java.awt.Dimension(75, 20));
-    comTimeout.setPreferredSize(new java.awt.Dimension(75, 20));
+    comTimeout.setPreferredSize(new java.awt.Dimension(85, 26));
 
     timeBetweenCommandsMSLabel.setText(bundle.getString("TAB_SERIAL_MILLISECONDS")); // NOI18N
 
@@ -256,10 +220,10 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     timeoutPanelLayout.setHorizontalGroup(
       timeoutPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(timeoutPanelLayout.createSequentialGroup()
-        .addComponent(comTimeoutLabel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(comTimeoutLabel)
         .addGap(0, 0, Short.MAX_VALUE))
       .addGroup(timeoutPanelLayout.createSequentialGroup()
-        .addComponent(comTimeout, javax.swing.GroupLayout.PREFERRED_SIZE, 60, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(comTimeout, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(timeBetweenCommandsMSLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
         .addContainerGap())
@@ -267,17 +231,16 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     timeoutPanelLayout.setVerticalGroup(
       timeoutPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addGroup(timeoutPanelLayout.createSequentialGroup()
-        .addComponent(comTimeoutLabel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addGap(6, 6, 6)
+        .addComponent(comTimeoutLabel)
+        .addGap(4, 4, 4)
         .addGroup(timeoutPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
           .addComponent(comTimeout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
           .addComponent(timeBetweenCommandsMSLabel)))
     );
 
     connectBtn.setText(bundle.getString("TAB_SERIAL_CONNECT")); // NOI18N
-    connectBtn.setMaximumSize(new java.awt.Dimension(104, 23));
-    connectBtn.setMinimumSize(new java.awt.Dimension(104, 23));
-    connectBtn.setPreferredSize(new java.awt.Dimension(104, 23));
+    connectBtn.setMinimumSize(new java.awt.Dimension(125, 28));
+    connectBtn.setPreferredSize(new java.awt.Dimension(125, 28));
     connectBtn.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         connectBtnActionPerformed(evt);
@@ -285,9 +248,8 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     });
 
     disconnectBtn.setText(bundle.getString("TAB_SERIAL_DISCONNECT")); // NOI18N
-    disconnectBtn.setMaximumSize(new java.awt.Dimension(104, 23));
-    disconnectBtn.setMinimumSize(new java.awt.Dimension(104, 23));
-    disconnectBtn.setPreferredSize(new java.awt.Dimension(104, 23));
+    disconnectBtn.setMinimumSize(new java.awt.Dimension(125, 28));
+    disconnectBtn.setPreferredSize(new java.awt.Dimension(125, 28));
     disconnectBtn.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         disconnectBtnActionPerformed(evt);
@@ -299,9 +261,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     timeBetweenCommandsLabel.setToolTipText(bundle.getString("TAB_SERIAL_TIME_BETWEEN_COMMANDS_DEFINITION")); // NOI18N
 
     timeBetweenCommands.setHorizontalAlignment(javax.swing.JTextField.TRAILING);
-    timeBetweenCommands.setMaximumSize(new java.awt.Dimension(75, 20));
-    timeBetweenCommands.setMinimumSize(new java.awt.Dimension(75, 20));
-    timeBetweenCommands.setPreferredSize(new java.awt.Dimension(75, 20));
+    timeBetweenCommands.setPreferredSize(new java.awt.Dimension(85, 26));
     timeBetweenCommands.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         timeBetweenCommandsActionPerformed(evt);
@@ -316,7 +276,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
       timeBetweenCommandsPanelLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
       .addComponent(timeBetweenCommandsLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
       .addGroup(timeBetweenCommandsPanelLayout.createSequentialGroup()
-        .addComponent(timeBetweenCommands, javax.swing.GroupLayout.PREFERRED_SIZE, 54, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addComponent(timeBetweenCommands, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
         .addComponent(timeBetweenCommandsMU, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
     );
@@ -332,9 +292,8 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     );
 
     logFileBtn.setText(bundle.getString("COMMON_BROWSE")); // NOI18N
-    logFileBtn.setMaximumSize(new java.awt.Dimension(104, 23));
-    logFileBtn.setMinimumSize(new java.awt.Dimension(104, 23));
-    logFileBtn.setPreferredSize(new java.awt.Dimension(104, 23));
+    logFileBtn.setMinimumSize(new java.awt.Dimension(115, 28));
+    logFileBtn.setPreferredSize(new java.awt.Dimension(115, 28));
     logFileBtn.addActionListener(new java.awt.event.ActionListener() {
       public void actionPerformed(java.awt.event.ActionEvent evt) {
         logFileBtnActionPerformed(evt);
@@ -349,6 +308,12 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
 
     logFileLabel.setLabelFor(logFile);
     logFileLabel.setText(bundle.getString("TAB_SERIAL_LOG_FILE")); // NOI18N
+
+    simulationModeCheckBox.setText(bundle.getString("TAB_SERIAL_SIMULATION_MODE")); // NOI18N
+    simulationModeCheckBox.addActionListener(evt -> {
+      armController.setSimulationMode(simulationModeCheckBox.isSelected());
+      gui.enablePad();
+    });
 
     javax.swing.GroupLayout logFilePanelLayout = new javax.swing.GroupLayout(logFilePanel);
     logFilePanel.setLayout(logFilePanelLayout);
@@ -385,7 +350,8 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
                 .addComponent(connectBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(disconnectBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
             .addComponent(dataRatePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-            .addComponent(logFilePanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+            .addComponent(logFilePanel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+            .addComponent(simulationModeCheckBox, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
           .addGroup(innerPanelLayout.createSequentialGroup()
             .addComponent(dataBitsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
             .addGap(70, 70, 70)
@@ -423,7 +389,9 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
         .addComponent(timeBetweenCommandsPanel, javax.swing.GroupLayout.PREFERRED_SIZE, 47, javax.swing.GroupLayout.PREFERRED_SIZE)
         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
         .addComponent(logFilePanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-        .addContainerGap(28, Short.MAX_VALUE))
+        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+        .addComponent(simulationModeCheckBox)
+        .addContainerGap(16, Short.MAX_VALUE))
     );
 
     javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
@@ -484,7 +452,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
     if (returnVal == JFileChooser.APPROVE_OPTION) {
       file = fc.getSelectedFile();
       logFile.setText(file.getAbsolutePath());
-      armController.setClassifierFilePath(file.getAbsolutePath());
+      armController.setLogFilePathname(file.getAbsolutePath());
     }
   }//GEN-LAST:event_logFileBtnActionPerformed
 
@@ -522,6 +490,7 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
   private javax.swing.JPanel parityPanel;
   private javax.swing.JPanel portNamePanel;
   private javax.swing.JButton refreshBtn;
+  private javax.swing.JCheckBox simulationModeCheckBox;
   private javax.swing.JPanel stopbitPanel;
   private javax.swing.JFormattedTextField timeBetweenCommands;
   private javax.swing.JLabel timeBetweenCommandsLabel;
@@ -631,5 +600,11 @@ public class SixDOFArmSerialTab extends javax.swing.JPanel {
    */
   public void setLogFilePathname(String logFilePathname) {
     this.logFile.setText(logFilePathname);
+  }
+
+  public void setSimulationMode(boolean enabled) {
+    if (simulationModeCheckBox != null) {
+      simulationModeCheckBox.setSelected(enabled);
+    }
   }
 }

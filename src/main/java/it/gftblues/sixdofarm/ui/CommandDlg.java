@@ -108,6 +108,19 @@ public class CommandDlg extends javax.swing.JDialog {
     errorLabel = new javax.swing.JLabel();
     okBtn = new javax.swing.JButton();
     cancelBtn = new javax.swing.JButton();
+    presetCombo = new javax.swing.JComboBox<>(new String[]{
+      "-- Pierin-oh! Script 2.0 snippets --",
+      "arm.home()",
+      "arm.park()",
+      "arm.relax()",
+      "arm.speed(75)",
+      "arm.move(0, 0, 0, 0, 0, 50)",
+      "arm.goto(vec3(0.0, 0.28, 0.24), 90)",
+      "wait(500)",
+      "wait_until(sensor.read(\"distance\") < 0.15, 5000)",
+      "repeat (3) {\n  arm.sh(20)\n  wait(250)\n  arm.sh(-20)\n}",
+      "fn step(target) {\n  arm.goto(target, 90)\n}"
+    });
 
     setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
     java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("it/gftblues/sixdofarm/SixDOFArm"); // NOI18N
@@ -286,6 +299,15 @@ public class CommandDlg extends javax.swing.JDialog {
       }
     });
 
+    presetCombo.addActionListener(evt -> {
+      if (presetCombo.getSelectedIndex() > 0) {
+        String selected = (String) presetCombo.getSelectedItem();
+        commandLabel.setText(selected);
+        errorLabel.setText(" ");
+        okBtn.setEnabled(true);
+      }
+    });
+
     javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
     getContentPane().setLayout(layout);
     layout.setHorizontalGroup(
@@ -304,7 +326,8 @@ public class CommandDlg extends javax.swing.JDialog {
               .addComponent(okBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
               .addComponent(cancelBtn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
             .addGap(0, 0, Short.MAX_VALUE))
-          .addComponent(commandLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+          .addComponent(commandLabel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+          .addComponent(presetCombo, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         .addContainerGap())
     );
     layout.setVerticalGroup(
@@ -321,7 +344,9 @@ public class CommandDlg extends javax.swing.JDialog {
         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
           .addComponent(movementPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
           .addComponent(amountPanel, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-        .addGap(18, 18, 18)
+        .addGap(12, 12, 12)
+        .addComponent(presetCombo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+        .addGap(12, 12, 12)
         .addComponent(commandLabel)
         .addGap(18, 18, 18)
         .addComponent(errorLabel)
@@ -382,7 +407,7 @@ public class CommandDlg extends javax.swing.JDialog {
   }//GEN-LAST:event_clampRadioBtnFocusGained
 
   private void amountActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_amountActionPerformed
-    // TODO add your handling code here:
+    showCommand();
   }//GEN-LAST:event_amountActionPerformed
 
   private void move3BtnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_move3BtnActionPerformed
@@ -407,6 +432,7 @@ public class CommandDlg extends javax.swing.JDialog {
   private javax.swing.JPanel movementPanel;
   private javax.swing.ButtonGroup movementsGroup;
   private javax.swing.JButton okBtn;
+  private javax.swing.JComboBox<String> presetCombo;
   private javax.swing.JRadioButton shoulderRadioBtn;
   private javax.swing.JRadioButton wristRadioBtn;
   // End of variables declaration//GEN-END:variables
@@ -491,27 +517,32 @@ public class CommandDlg extends javax.swing.JDialog {
       amountRange.setText(" ");
     }
     if (cmd[PierinhoLanguage.COMMAND_ERROR] == null) {
-/*      if ((cmd[PierinhoLanguage.COMMAND_ACTION].compareTo(PierinhoLanguage.ACTION_CLAMP_SET)) == 0) {
-        System.out.println("Bingo!");
-      }*/
       okBtn.setEnabled(true);
-      commandLabel.setText(
-              cmd[PierinhoLanguage.COMMAND_ACTION]+
-              cmd[PierinhoLanguage.COMMAND_AMOUNT]
-      );
+      commandLabel.setText(formatScriptCall(cmd[PierinhoLanguage.COMMAND_ACTION], cmd[PierinhoLanguage.COMMAND_AMOUNT]));
       errorLabel.setText(" ");
     } else {
       okBtn.setEnabled(false);
       commandLabel.setText(" ");
       errorLabel.setText(
-              String.format(
-                      SixDOFArmResources.getString(
-                              cmd[PierinhoLanguage.COMMAND_ERROR]
-                      ),
-                      Integer.parseInt(cmd[PierinhoLanguage.COMMAND_AMOUNT]),
-                      cmd[PierinhoLanguage.COMMAND_ACTION]
-              )
+              SixDOFArmResources.getString(cmd[PierinhoLanguage.COMMAND_ERROR])
       );
+    }
+  }
+
+  private static String formatScriptCall(String action, String amount) {
+    if (action == null) {
+      return "";
+    }
+    switch (action) {
+      case Shoulder.ACTION_SH: return "arm.sh(" + amount + ")";
+      case Shoulder.ACTION_SV: return "arm.sv(" + amount + ")";
+      case Elbow.ACTION_EV:    return "arm.ev(" + amount + ")";
+      case Wrist.ACTION_WR:    return "arm.wr(" + amount + ")";
+      case Wrist.ACTION_WV:    return "arm.wv(" + amount + ")";
+      case Clamp.ACTION_CO:    return "arm.open()";
+      case Clamp.ACTION_CC:    return "arm.close()";
+      case Clamp.ACTION_CS:    return "arm.clamp(" + amount + ")";
+      default:                 return action + amount;
     }
   }
 

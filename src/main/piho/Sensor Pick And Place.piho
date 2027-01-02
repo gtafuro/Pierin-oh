@@ -1,0 +1,64 @@
+// Sensor-driven parametric Pick & Place (Pierin-oh! Script 2.0)
+// Works immediately in Simulation Mode and is ready for Arduino hardware sensors
+// emitting `SENSOR object_distance=<meters>` or `SENSOR clamp_force=<N>`.
+
+const SAFE_Z = 0.28
+const PICK_Z = 0.24
+const PITCH  = 90
+
+fn pick_object(target, grip) {
+    let above = vec3(target.x, target.y, SAFE_Z)
+    arm.goto(above, PITCH)
+    arm.open()
+    arm.goto(target, PITCH)
+    arm.clamp(grip)
+    wait(250)
+    arm.goto(above, PITCH)
+    return true
+}
+
+fn place_object(target) {
+    let above = vec3(target.x, target.y, SAFE_Z)
+    arm.goto(above, PITCH)
+    arm.goto(target, PITCH)
+    arm.open()
+    wait(200)
+    arm.goto(above, PITCH)
+}
+
+// Reactive overload watcher (triggers automatically if clamp_force sensor exceeds limit)
+watch "overload" when (sensor.read("clamp_force", 0) > 8.0) {
+    print("Overload detected! Opening clamp.")
+    arm.open()
+    arm.stop()
+}
+
+arm.speed(75)
+arm.home()
+
+let pick_points = [
+    vec3(-0.05, 0.27, PICK_Z),
+    vec3( 0.00, 0.27, PICK_Z),
+    vec3( 0.05, 0.27, PICK_Z)
+]
+
+for (let i = 0; i < len(pick_points); i += 1) {
+    let src = pick_points[i]
+    let dst = vec3(src.x + 0.03, 0.27, PICK_Z)
+
+    if (sensor.exists("object_distance")) {
+        print("Waiting for object on proximity sensor...")
+        if (!wait_until(sensor.read("object_distance") < 0.12, 5000)) {
+            print("Sensor timeout on cycle", i)
+            continue
+        }
+    }
+
+    print("Cycle", i, "pick", src, "-> place", dst)
+    pick_object(src, 70)
+    place_object(dst)
+}
+
+unwatch "overload"
+arm.park()
+arm.relax()

@@ -33,8 +33,18 @@ The main steps to be quickly up and running are:
 * assemble all the above stuff as explained below;
 * if you haven't already done so, download and install the latest [Arduino Software (IDE)](https://www.arduino.cc/en/software). They won't get upset if you donate some quid/bucks to them ;)
 * using the Arduino Software, compile and upload  the code you'll find in the /src/main/ino folder of this project;
-* download the latest [Java JDK](https://www.oracle.com/java/technologies/javase-downloads.html). I used version 13.
-* use [Maven](https://maven.apache.org/) or your preferred IDE for compiling the Java code in the /src/main/java folder. I use [Apache NetBeans](https://netbeans.org/).
+* download and install **Java 17 (LTS)** or newer (e.g. [Eclipse Temurin](https://adoptium.net/));
+* use [Maven](https://maven.apache.org/) (`mvn clean test package`) or your preferred IDE to compile and run the Java code in `src/main/java`. OpenCV native libraries are pulled automatically from Maven Central via `org.openpnp:opencv`.
+
+```bash
+mvn clean test package
+# Launch modern FlatLaf GUI
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar
+# Or run in headless CLI mode
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --verify "src/main/piho/Hello World.piho"
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --simulate --run "src/main/piho/Hello World.piho"
+java -jar target/Pierin-oh-1.1.0-SNAPSHOT-jar-with-dependencies.jar --port /dev/ttyUSB0 --baud 115200 --run "src/main/piho/Hello World.piho"
+```
 
 <img align="right" width="297" height="528" src="images.md/arm-2.jpg" />
 
@@ -105,7 +115,7 @@ Let's compile a list of the parts I used.
       <td><img src="images.md/metal_horn.jpg" alt="Metal horn" /></td>
     </tr>
     <tr>
-      <td><a href="">MG996R Servo Motor</a></td>
+      <td>MG996R Servo Motor</td>
       <td>5</td>
       <td><img src="images.md/MG996R-s.jpg" alt="MG996R Servo Motor" /></td>
     </tr>
@@ -231,4 +241,89 @@ The robotic arm on receiving the commands returns an acknowledgement with the sa
 
 ## Instructions manual
 
-Yet to be done.
+### Serial protocol
+
+Commands sent over USB serial (`115200` baud, 8N1, LF-terminated) follow the format:
+
+```text
+<ACTION>[<DEGREES>] [<ID>]\n
+```
+
+When Arduino parses and completes a valid command, it replies with:
+
+```text
+ACK [<ID>]\n
+```
+
+The desktop `Dispatcher` uses stop-and-wait flow control driven by `ACK [<ID>]` (with configurable timeout) for ordered commands and latest-wins coalescing per axis for continuous gamepad/face-tracking inputs.
+
+If a line is malformed or the action is unknown, the firmware prints an `ERR ...` diagnostic message and does **not** emit an `ACK`.
+
+Additional firmware commands supported directly over serial:
+* `MOVE <sh>,<sv>,<ev>,<wr>,<wv>,<cs>` — synchronized non-blocking 6-axis move with cosine ease-in-out
+* `SPEED <1..100>` — adjust servo interpolation speed
+* `STOP` — immediate emergency halt (interrupts active motion mid-sweep; also bound to `Esc` and the red **EMERGENCY STOP** button in the GUI)
+* `RELAX` — halts motion, saves current pose to Arduino EEPROM, and turns off PCA9685 PWM holding torque on all servos
+* `CAL <ch>,<minPwm>,<maxPwm>` — per-channel PCA9685 PWM pulse calibration (0..5, persisted in EEPROM)
+* `SAVE` — persists current pose and calibration to Arduino EEPROM
+* `DP` — smooth move to default parked position
+* `TR` — test response (returns `ACK [<ID>]` without moving servos)
+* `MY` / `MQ` — built-in demo routines
+
+### Pierin-oh! Script 2.0 (`.piho`)
+
+Pierin-oh! includes a modern, robotics-first scripting language (`it.gftblues.sixdofarm.lang`) with lexical variables, math expressions, first-class `vec3`/`pose`/list types, conditionals, loops, functions, inverse kinematics, and reactive sensor primitives. Pressing **Verify** runs a full dry-run simulation against `CollisionDetector` (with infinite-loop and call-depth guards) before touching physical servos.
+
+> Full language manual & reference (IT): **[docs/PIHO_2_0.md](docs/PIHO_2_0.md)**
+
+* **Variables & types:** `let x = 10`, `const SAFE_Z = 0.24`, numbers, booleans (`true`/`false`), strings (`"..."`), lists (`[a, b]`), `vec3(x, y, z)` (with `.x`, `.y`, `.z`, `+`, `-`, `*`), and `pose(sh, sv, ev, wr, wv, cs)` (with `.sh`, `.sv`, `.ev`, `.wr`, `.wv`, `.cs`).
+* **Control flow:** `if (...) { ... } else if (...) { ... } else { ... }`, `while (...) { ... }`, `for (let i = 0; i < 3; i += 1) { ... }`, `for (let pt in list) { ... }`, `repeat (n) { ... }`, `break`, `continue`.
+* **Subroutines:** `fn name(p1, p2) { ... return value }` with local lexical scope and recursion protection.
+* **Robotics API (`arm.*`):**
+  * `arm.home()`, `arm.park()`, `arm.relax()`, `arm.stop()`, `arm.speed(1..100)`
+  * `arm.sh(deg)`, `arm.sv(deg)`, `arm.ev(deg)`, `arm.wr(deg)`, `arm.wv(deg)`, `arm.open()`, `arm.close()`, `arm.clamp(20..90)`
+  * `arm.move(sh, sv, ev, wr, wv, cs)` or `arm.move(pose)` — coordinated 6-axis move
+  * `arm.goto(vec3, pitch)` or `arm.goto(x, y, z, pitch)` — analytical 3D inverse kinematics
+  * `arm.pose()`, `arm.position()` — live joint pose and Cartesian `vec3`
+* **Sensor & reactive API (`sensor.*`):**
+  * `sensor.read(name [, default])`, `sensor.exists(name)`, `sensor.set(name, value)`
+  * `wait(ms)`, `wait_until(condition, timeoutMs)` (interruptible by `E-STOP`)
+  * `watch "name" when (condition) { ... }` / `unwatch "name"` — reactive safety/event handlers
+  * Hardware sensors attached to Arduino can stream `SENSOR <name>=<value>\n` over serial and are immediately readable in `.piho` scripts; built-in host sensors (`connected`, `face_detected`, `face_x`, `face_y`) are already available out of the box.
+* **Math & utilities:** `print(...)`, `abs`, `min`, `max`, `clamp`, `sin`, `cos`, `tan`, `sqrt`, `hypot`, `round`, `floor`, `ceil`, `len`, `range(start, end [, step])`.
+
+Example ([src/main/piho/Sensor Pick And Place.piho](src/main/piho/Sensor%20Pick%20And%20Place.piho)):
+
+```js
+const SAFE_Z = 0.28
+const PICK_Z = 0.24
+
+fn pick(target, grip) {
+    let above = vec3(target.x, target.y, SAFE_Z)
+    arm.goto(above, 90)
+    arm.open()
+    arm.goto(target, 90)
+    arm.clamp(grip)
+    wait(250)
+    arm.goto(above, 90)
+}
+
+arm.speed(75)
+arm.home()
+pick(vec3(0.0, 0.27, PICK_Z), 90)
+arm.park()
+arm.relax()
+```
+
+In the **Program** tab, keyboard shortcuts require `Ctrl`: `Ctrl+O` (open), `Ctrl+S` (save), `Ctrl+R` (run), `Ctrl+Z` / `Ctrl+Y` (undo/redo). Use **Record Pose** (*Teach & Repeat*) to capture the current arm pose as `arm.move(...)`, and **Stop** / `Esc` to abort execution and issue an immediate emergency `STOP` to Arduino.
+
+### Face tracking, kinematics, and configuration
+
+* **Face tracking:** supports both classic OpenCV cascade `.xml` files (`CascadeClassifier`) and modern OpenCV 4.9 YuNet `.onnx` models (`FaceDetectorYN`, auto-detected by `.onnx` extension), with EMA smoothing and deadband to reduce servo jitter. Video input can be switched directly in the **Face Recognition** tab between **USB Camera (0 / 1)**, **Browser Bridge (Chrome)** (`http://localhost:8765`, ideal for built-in Chromebook webcams inside Crostini Linux), and **Stream URL** (MJPEG/RTSP such as ESP32-CAM or IP Webcam).
+* **Inverse kinematics & calibration:** `InverseKinematics.solve(x, y, z, pitchDeg, ...)` provides analytical 3D positioning, and per-joint calibration (`calibration.<AXIS>.inverted`, `offsetDeg`, `minDeg`, `maxDeg`) + last known pose (`lastPose.*`) are stored in `~/Pierin-oh.conf.properties`.
+* **AI Assistant (Gemini CLI + 4-Point Table Calibration):** the **AI Assistant** tab lets you describe tasks in natural language (Italian or English), optionally attaching a live camera snapshot. Pierin-oh! invokes the local `gemini` CLI in headless read-only mode (`--approval-mode plan`), deterministically converts any visual `px(u, v, z)` targets into `vec3(x, y, z)` meters using the calibrated 4-point homography (`WorkspaceCalibrator` + printable [docs/workspace_mat.html](docs/workspace_mat.html)), and runs full anti-collision `Verify` (with 1 automatic retry) before allowing execution.
+* **Logs:** written to `~/Pierin-oh.log` (customizable in the **Serial Ports** tab).
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.

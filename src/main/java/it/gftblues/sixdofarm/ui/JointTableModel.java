@@ -22,82 +22,111 @@ package it.gftblues.sixdofarm.ui;
 import javax.swing.table.DefaultTableModel;
 
 /**
- * Table model for the maths table.
- * 
- * @author Gabriele Tafuro
+ * Table model for the joint torque / payload calculations in the Maths tab.
  *
+ * <p>Servo stall torque ratings (column 2, row 2) are entered in {@code kg·cm}
+ * as published in RC servo datasheets (e.g. 25 kg·cm for the shoulder servo,
+ * 9.4 kg·cm for MG996R). Required torque (column 1, row 2) is calculated in
+ * {@code N·m} and maximum liftable mass (column 2, row 0) converts {@code kg·cm}
+ * to {@code N·m} via {@code torqueKgCm * gravity / 100}.</p>
+ *
+ * @author Gabriele Tafuro
  * @since 1.0
  */
 public class JointTableModel extends DefaultTableModel {
 
-  private double gravity;
-  private double armMass;
-  
-/*  @SuppressWarnings("rawtypes")
-  public JointTableModel(Vector<? extends Vector> data, Vector<?> columnNames) {
-    setDataVector(data, columnNames);
-  }*/
+  private double gravity = 9.807d;
+  private boolean recalculating = false;
+  private Runnable onRecalculate = null;
 
   public JointTableModel() {
     super(
-      new Object [][] {
+      new Object[][] {
         {
-          SixDOFArmResources.getString("JointTableModelMass"), 
-          0.0d, 
-          0.0d, 
+          SixDOFArmResources.getString("JointTableModelMass"),
+          0.0d,
+          0.0d,
           SixDOFArmResources.getString("JointTableModelKg")
         },
         {
-          SixDOFArmResources.getString("JointTableModelLength"), 
-          0.0d, 
-          0.0d, 
-          SixDOFArmResources.getString("JointTableModelM")},
+          SixDOFArmResources.getString("JointTableModelLength"),
+          0.0d,
+          0.0d,
+          SixDOFArmResources.getString("JointTableModelM")
+        },
         {
-          SixDOFArmResources.getString("JointTableModelTorque"), 
-          0.0d, 
-          0.0d, 
-          "<html>J = kg×m<sup>2</sup>/s<sup>2</sup> = Nm</html>"
+          SixDOFArmResources.getString("JointTableModelTorque"),
+          0.0d,
+          0.0d,
+          "<html>Nm / kg&middot;cm</html>"
         }
       },
-      new String [] {
-        SixDOFArmResources.getString("JointTableModelQuantity"), 
-        SixDOFArmResources.getString("JointTableModelValue"), 
-        SixDOFArmResources.getString("JointTableModelValue"), 
+      new String[] {
+        SixDOFArmResources.getString("JointTableModelQuantity"),
+        SixDOFArmResources.getString("JointTableModelValue"),
+        SixDOFArmResources.getString("JointTableModelValue"),
         SixDOFArmResources.getString("JointTableModelUnits")
       }
     );
   }
 
   /**
-   * Returns true if the referred cell is editable.
-   *
-   * @param   row             the row whose value is to be queried
-   * @param   column          the column whose value is to be queried
-   * @return                  true
-   * @see #setValueAt
+   * Converts servo torque from {@code kg·cm} to {@code N·m}.
    */
+  public static double kgCmToNm(double torqueKgCm, double gravity) {
+    return torqueKgCm * gravity / 100.0d;
+  }
+
+  /**
+   * Computes required static torque in {@code N·m} for a mass at a given lever arm.
+   */
+  public static double requiredTorqueNm(double massKg, double lengthMeters, double gravity) {
+    if (massKg <= 0.0d || lengthMeters <= 0.0d || gravity <= 0.0d) {
+      return 0.0d;
+    }
+    return massKg * gravity * lengthMeters;
+  }
+
+  /**
+   * Computes maximum liftable mass in {@code kg} for a servo rated in {@code kg·cm}
+   * at a given lever arm in meters.
+   */
+  public static double maxLiftableMassKg(double torqueKgCm, double lengthMeters, double gravity) {
+    if (torqueKgCm <= 0.0d || lengthMeters <= 0.0d || gravity <= 0.0d) {
+      return 0.0d;
+    }
+    double torqueNm = kgCmToNm(torqueKgCm, gravity);
+    return torqueNm / (gravity * lengthMeters);
+  }
+
+  public void setOnRecalculate(Runnable callback) {
+    this.onRecalculate = callback;
+  }
+
   @Override
   public boolean isCellEditable(int row, int column) {
     return ((column == 1 && (row >= 0 && row <= 1)) || (column == 2 && row == 2));
   }
 
   public void setGravity(double gravity) {
-    this.gravity = gravity;
+    this.gravity = Math.max(0.0d, gravity);
     calculate();
   }
 
-  public void setArmMass(double mass) {
-    this.armMass = mass;
-    calculate();
+  public double getGravity() {
+    return gravity;
   }
-  
+
   public double getMass() {
     return getDoubleValue(getValueAt(0, 1));
   }
 
   public void setMass(double mass) {
     setValueAt(mass, 0, 1);
-    calculate();
+  }
+
+  public double getMaxLiftableMass() {
+    return getDoubleValue(getValueAt(0, 2));
   }
 
   public double getLength() {
@@ -106,52 +135,68 @@ public class JointTableModel extends DefaultTableModel {
 
   public void setLength(double length) {
     setValueAt(length, 1, 1);
-    setValueAt(length, 1, 2);
-    calculate();
   }
-  
+
   public double getTorque() {
     return getDoubleValue(getValueAt(2, 2));
   }
 
-  public void setTorque(double torque) {
-    setValueAt(torque, 2, 2);
-    calculate();
+  public double getRequiredTorqueNm() {
+    return getDoubleValue(getValueAt(2, 1));
+  }
+
+  public void setTorque(double torqueKgCm) {
+    setValueAt(torqueKgCm, 2, 2);
   }
 
   public void calculate() {
-    double mass = getDoubleValue(getValueAt(0, 1));
-    double length = getDoubleValue(getValueAt(1, 1));
-    double torque = getDoubleValue(getValueAt(2, 2));
-    this.setValueAt(mass*gravity*length, 2, 1);
-    this.setValueAt(torque/(gravity*length), 0, 2);
+    if (recalculating) {
+      return;
+    }
+    recalculating = true;
+    try {
+      double mass = getDoubleValue(getValueAt(0, 1));
+      double length = getDoubleValue(getValueAt(1, 1));
+      double torqueKgCm = getDoubleValue(getValueAt(2, 2));
+
+      super.setValueAt(round2(length), 1, 2);
+      super.setValueAt(round2(requiredTorqueNm(mass, length, gravity)), 2, 1);
+      super.setValueAt(round2(maxLiftableMassKg(torqueKgCm, length, gravity)), 0, 2);
+    } finally {
+      recalculating = false;
+    }
+    if (onRecalculate != null) {
+      onRecalculate.run();
+    }
   }
-  
-  static private double getDoubleValue(Object val) {
-    if (val == null) {
+
+  private static double round2(double value) {
+    if (!Double.isFinite(value)) {
       return 0.0d;
     }
-    
-    return (Double)val;
+    return Math.round(value * 100.0d) / 100.0d;
   }
-  
-  /**
-     *  Returns the object class according to the <code>columnIndex</code>.
-     *
-     *  @param columnIndex  the column being queried
-     *  @return the Object.class
-     */
-    @Override
-    public Class<?> getColumnClass(int columnIndex) {
-        return getValueAt(0, columnIndex).getClass();
+
+  private static double getDoubleValue(Object val) {
+    if (val instanceof Number) {
+      return ((Number) val).doubleValue();
     }
+    return 0.0d;
+  }
+
+  @Override
+  public Class<?> getColumnClass(int columnIndex) {
+    return getValueAt(0, columnIndex).getClass();
+  }
 
   @Override
   public void setValueAt(Object aValue, int row, int column) {
-    if (aValue != null && aValue instanceof Double) {
-      String val = String.format("%.2f", (Double)aValue);
-      aValue = Double.valueOf(val);
+    if (aValue instanceof Double) {
+      aValue = round2((Double) aValue);
     }
     super.setValueAt(aValue, row, column);
+    if (!recalculating && isCellEditable(row, column)) {
+      calculate();
+    }
   }
 }
