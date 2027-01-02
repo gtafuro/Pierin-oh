@@ -340,7 +340,6 @@ public class SixDOFArmController
     }
     try {
       captureSerialSettingsFromUI();
-      persistConfigurationQuietly();
       comm.setComPortName(ui.getSerialPortName());
       comm.setDataBit(ui.getSerialDataBit());
       comm.setDataRate(ui.getSerialDataRate());
@@ -348,6 +347,15 @@ public class SixDOFArmController
       comm.setStopBit(ui.getSerialStopBit());
       comm.setTimeOut(ui.getSerialTimeout());
       comm.connect();
+      if (isSimulationMode()) {
+        setSimulationMode(false);
+        if (ui != null) {
+          ui.setSimulationMode(false);
+        }
+      } else {
+        persistConfigurationQuietly();
+      }
+      notifyMessage("Connected to " + comm.getComPortName() + " @ " + comm.getDataRate() + " baud.\n");
       moveToStartPosition();
     } catch (Exception ex) {
       logger.log(Level.WARNING, "Failed to connect to serial port " + comm.getComPortName(), ex);

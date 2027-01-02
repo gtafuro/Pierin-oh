@@ -132,4 +132,33 @@ public class SixDOFArmControllerTest {
       controller.shutdown();
     }
   }
+
+  @Test
+  public void testSimulationModePersistenceDoesNotTrapRealConnection(@TempDir Path tempDir) throws Exception {
+    Path confPath = tempDir.resolve("sim.conf.properties");
+    ConfigurationStore store = new ConfigurationStore(confPath);
+    SixDOFArmController c1 = new SixDOFArmController(null, null, null, store);
+    try {
+      c1.setSimulationMode(true);
+      assertTrue(c1.isSimulationMode());
+    } finally {
+      c1.shutdown();
+    }
+
+    SixDOFArmController c2 = new SixDOFArmController(null, null, null, store);
+    try {
+      assertTrue(c2.isSimulationMode());
+      c2.setSimulationMode(false);
+      assertFalse(c2.isSimulationMode());
+    } finally {
+      c2.shutdown();
+    }
+
+    SixDOFArmController c3 = new SixDOFArmController(null, null, null, store);
+    try {
+      assertFalse(c3.isSimulationMode());
+    } finally {
+      c3.shutdown();
+    }
+  }
 }
