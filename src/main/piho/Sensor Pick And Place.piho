@@ -2,7 +2,7 @@
 // Works immediately in Simulation Mode and is ready for Arduino hardware sensors
 // emitting `SENSOR object_distance=<meters>` or `SENSOR clamp_force=<N>`.
 
-const SAFE_Z = 0.29
+const SAFE_Z = 0.28
 const PICK_Z = 0.24
 const PITCH  = 90
 
@@ -37,14 +37,14 @@ arm.speed(75)
 arm.home()
 
 let pick_points = [
-    vec3(-0.05, 0.28, PICK_Z),
-    vec3( 0.00, 0.28, PICK_Z),
-    vec3( 0.05, 0.28, PICK_Z)
+    vec3(-0.05, 0.27, PICK_Z),
+    vec3( 0.00, 0.27, PICK_Z),
+    vec3( 0.05, 0.27, PICK_Z)
 ]
 
 for (let i = 0; i < len(pick_points); i += 1) {
     let src = pick_points[i]
-    let dst = vec3(src.x + 0.03, 0.28, PICK_Z)
+    let dst = vec3(src.x + 0.03, 0.27, PICK_Z)
 
     if (sensor.exists("object_distance")) {
         print("Waiting for object on proximity sensor...")
